@@ -5899,13 +5899,10 @@ impl StarfundEscrow {
     }
 
     fn settleable_now(env: &Env) -> bool {
-        // Check the operational circuit breaker first: mirrors the guard in
-        // `settle` so that `is_settleable` and `get_settlement_readiness` are
-        // authoritative pre-flight checks for external callers.
-        if Self::paused_blocks(env, PauseEntry::Settlement) {
-            return false;
-        }
-        if Self::legal_hold_active(env) {
+        // Gate settlement on the operational circuit breaker, legal hold, and
+        // active disputes — mirroring the guard in `settle` so `is_settleable`
+        // and `get_settlement_readiness` are authoritative pre-flight checks
+        // for external callers.
         if Self::paused_blocks(env, PauseEntry::Settlement)
             || Self::legal_hold_active(env)
             || Self::is_dispute_active(env.clone())
