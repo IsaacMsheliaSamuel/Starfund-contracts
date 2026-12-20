@@ -149,3 +149,30 @@ pub fn register_and_mint(env: &Env, to: &Address, amount: i128) -> Address {
     client.mint(to, &amount);
     address
 }
+/// Default balance reported for addresses never seen by this mock token.
+pub const MOCK_TOKEN_DEFAULT_BALANCE: i128 = 100_000_000_000_000i128;
+
+/// Register a [`DefaultMockToken`] in `env` and return its address.
+pub fn register_default_mock_token(env: &Env) -> Address {
+    env.register_contract(None, DefaultMockToken)
+}
+
+/// Register a [`DefaultMockToken`], initialize it, and return a client with its address.
+pub fn deploy_default_mock_token(
+    env: &Env,
+    name: String,
+    symbol: String,
+) -> (Address, DefaultMockTokenClient<'_>) {
+    let address = register_default_mock_token(env);
+    let client = DefaultMockTokenClient::new(env, &address);
+    client.initialize(&name, &symbol);
+    (address, client)
+}
+
+/// Register a [`DefaultMockToken`] and mint `amount` to `to`.
+pub fn register_and_mint(env: &Env, to: &Address, amount: i128) -> Address {
+    let address = register_default_mock_token(env);
+    let client = DefaultMockTokenClient::new(env, &address);
+    client.mint(to, &amount);
+    address
+}

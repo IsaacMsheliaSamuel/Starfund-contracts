@@ -495,9 +495,6 @@ pub const MAX_UNFUND_BATCH: u32 = 50;
 pub const MAX_INVESTOR_READ_BATCH: u32 = 50;
 /// Upper bound on the allowlist mutation batch accepted per call.
 pub const MAX_INVESTOR_ALLOWLIST_BATCH: u32 = 32;
-/// Upper bound on the allowlist mutation batch accepted per call.
-pub const MAX_INVESTOR_ALLOWLIST_BATCH: u32 = 32;
-
 /// Number of addresses stored per [`DataKey::AllowlistPage`] entry.
 ///
 /// The allowlist index is split across fixed-size **persistent** pages so that
@@ -1315,6 +1312,8 @@ pub enum EscrowError {
     CallbackOriginIsSelf = 340,
     /// callback registration exceeded the pending cap.
     CallbackRegistrationOverflow = 341,
+    /// Pause scope toggled with an entry outside the currently active pause scope.
+    PauseScopeMismatch = 500,
 }
 
 #[inline(always)]
@@ -1449,6 +1448,7 @@ pub(crate) fn require_funding_open(env: &Env, status: u32) {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PauseEntry {
+    Admin,
     Funding,
     Settlement,
     Withdrawal,
@@ -1804,6 +1804,7 @@ pub enum DataKey {
     SmeCollateralCommitmentBatch,
     InvestorCommittedLockSecs(Address),
     PendingCallbackIndex(Address, u32),
+    PendingCallbackNonces,
 }
 
 // --- Data types ---
@@ -2451,24 +2452,6 @@ pub struct MaxUniqueInvestorsCapRaised {
     pub new_cap: u32,
 }
 
-#[contractevent]
-pub struct EscrowPartialSettle {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub funded_amount: i128,
-    pub partial_settled_at: u64,
-}
-#[contractevent]
-pub struct MinContributionFloorRaised {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_floor: i128,
-    pub new_floor: i128,
-}
 #[contractevent]
 pub struct EscrowPartialSettle {
     #[topic]
@@ -4026,7 +4009,6 @@ impl StarfundEscrow {
             amount,
             funding_target: amount,
             funded_amount: 0,
-            settle_pool: 0,
             settle_pool: 0,
             yield_bps,
             maturity,
@@ -6499,6 +6481,7 @@ impl StarfundEscrow {
             env.storage().instance().set(
                 &DataKey::PauseState,
                 &PauseState {
+                    active: 1,
                     scope,
                     reason,
                     activated_at: now,
@@ -6902,6 +6885,7 @@ impl StarfundEscrow {
         env.storage().persistent().extend_ttl(
             &DataKey::AllowlistPage(page),
             PERSISTENT_TTL_MIN_EXTENSION_LEDGERS,
+        PERSISTENT_TTL_MIN_EXTENSION_LEDGERS,
         );
     }
 
@@ -7806,8 +7790,9 @@ impl StarfundEscrow {
         );
 
         // Validate new_wasm_hash is not all-zeros (issue #248)
-        let hash_bytes = new_wasm_hash.as_ref();
-        let is_all_zeros = hash_bytes.iter().all(|&byte| byte == 0);
+        let is_all_zeros = new_wasm_hash
+            .iter()
+            .all(|byte| byte == 0u8);
         ensure(
             &env,
             !is_all_zeros,
@@ -8894,11 +8879,6 @@ impl StarfundEscrow {
             payout,
         );
 
-        // Populate event metadata from stored investor position (issue #432).
-        let effective_yield_bps = Self::get_persistent_investor_effective_yield(&env, investor.clone())
-            .map(|y| y as u32)
-            .unwrap_or(escrow.yield_bps);
-        let commitment_lock_secs = Self::get_persistent_investor_committed_lock_secs(&env, investor.clone());
 
         let payout_investor = investor.clone();
         let effective_yield_bps: i64 = Self::get_persistent_investor_effective_yield(
@@ -11072,7 +11052,6 @@ mod init_reentry_guard_tests {
             amount: 1_000,
             funding_target: 1_000,
             funded_amount: 0,
-            settle_pool: 0,
             settle_pool: 0,
             yield_bps: 0,
             maturity: 0,
