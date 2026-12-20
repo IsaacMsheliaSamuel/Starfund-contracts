@@ -2,7 +2,7 @@
 //!
 //! This module provides:
 //! * [`TestConfig`] — a named-field builder for test initialization with
-//!   deliberate default token fixtures.
+//!   deliberate default fixtures.
 //! * [`assert_contract_error`] — a centralized assertion helper for nested
 //!   Soroban contract errors.
 //! * [`find_events`] / [`decode_events`] — deterministic event selection and
@@ -13,14 +13,10 @@
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
     token::{Client as TokenClient, StellarAssetClient},
-    Address, Env, IntoVal, Symbol, TryFromVal, Val, Vec,
+    Address, Env, Error, InvokeError, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
 
-use crate::{
-    errors::EscrowError,
-    tests::test_utils::test_helpers::{install_stellar_asset_token, register_escrow},
-    EscrowContract, EscrowContractClient,
-};
+use crate::{EscrowError, StarfundEscrowClient};
 
 // ---------------------------------------------------------------------------
 // TestConfig
@@ -51,6 +47,8 @@ pub struct TestConfig {
     pub max_per_investor: i128,
     /// Admin address authorized to initialize the escrow.
     pub admin: Address,
+    /// SME (beneficiary) address that receives released principal.
+    pub sme: Address,
     /// Contract address of the escrow instance.
     pub contract_id: Address,
 }
@@ -58,13 +56,16 @@ pub struct TestConfig {
 impl TestConfig {
     /// Build a configuration with deliberate defaults.
     ///
-    /// This installs a real Stellar asset contract as the funding token and
-    /// registers a fresh escrow contract instance.
+    /// This registers a fresh escrow contract instance and derives a
+    /// placeholder funding token address sufficient for init-only fixtures.
+    /// Tests that move token balances must install a real Stellar asset
+    /// contract instead (see `with_funding_token`).
     pub fn defaults(env: &Env) -> Self {
         let admin = Address::generate(env);
         let treasury = Address::generate(env);
-        let funding_token = install_stellar_asset_token(env);
-        let contract_id = register_escrow(env);
+        let sme = Address::generate(env);
+        let funding_token = Address::generate(env);
+        let (contract_id, _) = super::deploy_with_id(env);
 
         Self {
             invoice_id: Symbol::new(env, "INV001"),
@@ -76,8 +77,14 @@ impl TestConfig {
             min_contribution: 100_000,
             max_per_investor: 5_000_000,
             admin,
+            sme,
             contract_id,
         }
+    }
+
+    /// Alias for [`TestConfig::defaults`] used by builder-style call sites.
+    pub fn new(env: &Env) -> Self {
+        Self::defaults(env)
     }
 
     pub fn with_invoice_id(mut self, invoice_id: Symbol) -> Self {
@@ -125,34 +132,52 @@ impl TestConfig {
         self
     }
 
-    /// Return a client bound to the configured escrow contract.
-    pub fn client<'a>(&self, env: &'a Env) -> EscrowContractClient<'a> {
-        EscrowContractClient::new(env, &self.contract_id)
+    pub fn with_sme(mut self, sme: Address) -> Self {
+        self.sme = sme;
+        self
     }
 
-    /// Initialize the escrow using this configuration.
-    pub fn init(&self, env: &Env) {
-        let client = self.client(env);
+    /// Return a client bound to the configured escrow contract.
+    pub fn client<'a>(&self, env: &'a Env) -> StarfundEscrowClient<'a> {
+        StarfundEscrowClient::new(env, &self.contract_id)
+    }
+
+    /// Initialize the escrow registered by this configuration using the full
+    /// current `init` signature, leaving every optional parameter unset.
+    pub fn init(&self, env: &Env, client: &StarfundEscrowClient<'_>) {
         client.init(
             &self.admin,
             &self.invoice_id,
+            &self.sme,
             &self.target_amount,
-            &self.yield_bps,
+            &(self.yield_bps as i64),
             &self.maturity,
             &self.funding_token,
+            &None,
             &self.treasury,
-            &self.min_contribution,
-            &self.max_per_investor,
-        );
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+            &None,
+            &None);
     }
 
     /// Mint `amount` of the funding token to `to`.
+    ///
+    /// Only valid when `funding_token` is a real Stellar asset contract.
     pub fn mint(&self, env: &Env, to: &Address, amount: i128) {
         let sac = StellarAssetClient::new(env, &self.funding_token);
         sac.mint(to, &amount);
     }
 
     /// Return a token client for the funding token.
+    ///
+    /// Only valid when `funding_token` is a real Stellar asset contract.
     pub fn token<'a>(&self, env: &'a Env) -> TokenClient<'a> {
         TokenClient::new(env, &self.funding_token)
     }
@@ -162,7 +187,8 @@ impl TestConfig {
 // Contract error assertions
 // ---------------------------------------------------------------------------
 
-/// Assert that `result` is a contract error with the exact expected code.
+/// Assert that a `try_*` client result failed with the expected typed
+/// contract error.
 ///
 /// Recognizes both supported wrappers:
 /// * `Err(Ok(Error))` — direct contract error returned from a client call.
@@ -171,64 +197,37 @@ impl TestConfig {
 ///
 /// Any other shape (including host errors that are not contract errors) causes
 /// a panic with diagnostics.
-pub fn assert_contract_error<T, E>(result: Result<T, E>, expected: EscrowError)
-where
+pub fn assert_contract_error<T, E>(
+    result: Result<Result<T, E>, Result<Error, InvokeError>>,
+    expected: EscrowError,
+) where
+    T: core::fmt::Debug,
     E: core::fmt::Debug,
 {
+    let expected_code = expected as u32;
     match result {
-        Ok(_) => panic!(
-            "expected contract error {:?}, but call succeeded",
-            expected
-        ),
-        Err(err) => {
-            let actual = extract_contract_error(&err);
-            match actual {
-                Some(code) => {
-                    let actual_err = EscrowError::try_from(code).unwrap_or_else(|_| {
-                        panic!(
-                            "expected contract error {:?}, but got unknown code {}",
-                            expected, code
-                        )
-                    });
-                    assert_eq!(
-                        actual_err, expected,
-                        "expected contract error {:?}, but got {:?}",
-                        expected, actual_err
-                    );
-                }
-                None => panic!(
-                    "expected contract error {:?}, but got non-contract error: {:?}",
-                    expected, err
-                ),
-            }
+        Err(Ok(error)) => {
+            assert_eq!(
+                error,
+                Error::from_contract_error(expected_code),
+                "expected contract error {:?} (code {}), but got {:?}",
+                expected,
+                expected_code,
+                error
+            );
         }
+        Err(Err(InvokeError::Contract(code))) => {
+            assert_eq!(
+                code, expected_code,
+                "expected contract error {:?} (code {}), but got code {}",
+                expected, expected_code, code
+            );
+        }
+        other => panic!(
+            "expected contract error {:?} (code {}), got non-contract error: {:?}",
+            expected, expected_code, other
+        ),
     }
-}
-
-/// Extract the contract error code from a nested error value, if present.
-fn extract_contract_error<E: core::fmt::Debug>(err: &E) -> Option<u32> {
-    // Try to interpret the error as a Soroban `Error` (which is a `Val`).
-    // We use the debug representation as a fallback to detect the shape.
-    let debug = format!("{:?}", err);
-
-    // Shape: Err(Ok(Error)) — the inner value is a contract error `Val`.
-    // Shape: Err(Err(InvokeError::Contract(code))) — host invocation error.
-    if let Some(code) = parse_invoke_error_contract(&debug) {
-        return Some(code);
-    }
-
-    // Attempt direct conversion via Val if the error is a Val.
-    None
-}
-
-/// Parse `InvokeError::Contract(code)` from a debug string.
-fn parse_invoke_error_contract(debug: &str) -> Option<u32> {
-    // Look for `Contract(<code>)` in the debug output.
-    let marker = "Contract(";
-    let start = debug.find(marker)? + marker.len();
-    let rest = &debug[start..];
-    let end = rest.find(')')?;
-    rest[..end].trim().parse::<u32>().ok()
 }
 
 // ---------------------------------------------------------------------------
@@ -325,28 +324,29 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::{
-        testutils::{Address as _, Events as _},
-        Env, IntoVal, Symbol, Val, Vec,
-    };
 
     #[test]
     fn assert_contract_error_accepts_correct_code() {
-        let result: Result<(), EscrowError> = Err(EscrowError::AlreadyInitialized);
+        let result: Result<Result<(), String>, Result<Error, InvokeError>> = Err(Ok(
+            Error::from_contract_error(EscrowError::AlreadyInitialized as u32),
+        ));
         assert_contract_error(result, EscrowError::AlreadyInitialized);
     }
 
     #[test]
     #[should_panic(expected = "expected contract error")]
     fn assert_contract_error_rejects_wrong_code() {
-        let result: Result<(), EscrowError> = Err(EscrowError::NotAuthorized);
+        let result: Result<Result<(), String>, Result<Error, InvokeError>> = Err(Ok(
+            Error::from_contract_error(EscrowError::NotAuthorized as u32),
+        ));
         assert_contract_error(result, EscrowError::AlreadyInitialized);
     }
 
     #[test]
     #[should_panic(expected = "non-contract error")]
     fn assert_contract_error_rejects_host_error() {
-        let result: Result<(), String> = Err("host failure".into());
+        let result: Result<Result<(), String>, Result<Error, InvokeError>> =
+            Err(Err(InvokeError::Abort));
         assert_contract_error(result, EscrowError::AlreadyInitialized);
     }
 

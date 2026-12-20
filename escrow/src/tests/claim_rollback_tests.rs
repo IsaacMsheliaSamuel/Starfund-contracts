@@ -3,7 +3,7 @@
 //! left marked as paid.
 
 use super::*;
-use crate::fixtures::{register_default_mock_token, DefaultMockTokenClient};
+use crate::{register_default_mock_token, DefaultMockTokenClient};
 use soroban_sdk::{testutils::Address as _, Address, Env, String};
 
 const TARGET: i128 = 1_000;
