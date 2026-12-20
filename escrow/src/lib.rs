@@ -1827,7 +1827,11 @@ pub enum DataKey {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
 pub enum PauseScope {
+    Funding = 1,
+    Settlement = 2,
+    Withdrawal = 3,
     All = 4,
+    Claims = 5,
 }
 
 
@@ -1885,7 +1889,7 @@ pub enum PauseReason {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PauseState {
     /// Non-zero when this record represents an active pause.
-    pub active: u8,
+    pub active: u32,
     /// Which flows are blocked by this pause.
     pub scope: PauseScope,
     /// Why the pause was applied (stable, typed reason).
@@ -3013,7 +3017,7 @@ pub struct InvestorPayoutClaimed {
     /// Gross payout transferred to the investor in the funding token.
     pub payout: i128,
     /// Investor's effective yield in basis points (from stored position).
-    pub effective_yield_bps: u32,
+    pub effective_yield_bps: i64,
     /// Original commitment duration in seconds (from stored position).
     pub commitment_lock_secs: u64,
 }
@@ -6255,7 +6259,7 @@ impl StarfundEscrow {
         }
 
         let commitment = SmeCollateralCommitment {
-            asset,
+            asset: asset.clone(),
             amount,
             recorded_at: now,
         };
