@@ -52,6 +52,9 @@ mod dispute_release;
 mod allowlist_compaction_tests;
 mod claim_rollback_tests;
 
+// Gate-by-gate coverage for `get_claimable_payout` (issue #565).
+mod claimable_payout_view_tests;
+
 // Storage XDR compatibility fixtures (issue #404).
 //
 // Provenance for the raw XDR fixtures under `escrow/src/tests/fixtures/`:

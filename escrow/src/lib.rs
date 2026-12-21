@@ -5902,10 +5902,6 @@ impl StarfundEscrow {
         // Check the operational circuit breaker first: mirrors the guard in
         // `settle` so that `is_settleable` and `get_settlement_readiness` are
         // authoritative pre-flight checks for external callers.
-        if Self::paused_blocks(env, PauseEntry::Settlement) {
-            return false;
-        }
-        if Self::legal_hold_active(env) {
         if Self::paused_blocks(env, PauseEntry::Settlement)
             || Self::legal_hold_active(env)
             || Self::is_dispute_active(env.clone())
@@ -8898,33 +8894,41 @@ impl StarfundEscrow {
     ///
     /// # Returns
     ///
-    /// - `0` when escrow is not yet settled (status != 2)
+    /// - `0` while an operational pause blocks claims (`PauseScope::Claims` or `PauseScope::All`)
     /// - `0` when a legal hold blocks investor claims
+    /// - `0` while a dispute is active (disputes freeze investor claims)
+    /// - `0` when escrow is not yet settled (status != 2)
+    /// - `0` when the investor has no recorded contribution
     /// - `0` when the investor has already claimed their payout
     /// - `0` when the current ledger timestamp is before the investor's claim-not-before time
     /// - Otherwise, the gross payout from [`StarfundEscrow::compute_investor_payout`]
     ///
     /// # Authorization
     ///
-    /// None ΓÇö pure read; no auth required and no state mutation.
+    /// None — pure read; no auth required and no state mutation.
     pub fn get_claimable_payout(env: Env, investor: Address) -> i128 {
-        // Check 1: Escrow must be settled
-        let escrow = Self::get_escrow(env.clone());
-        if escrow.status != 2 {
+        // Check 1: Operational pause must not block claims (mirrors claim_investor_payout).
+        if Self::paused_blocks(&env, PauseEntry::Claims) {
             return 0;
         }
-
         // Check 2: Legal hold must not be active
         if Self::legal_hold_active(&env) {
             return 0;
         }
-
-        // Check 3: Investor must not have claimed yet
+        // Check 3: An active dispute freezes investor claims
+        if Self::is_dispute_active(env.clone()) {
+            return 0;
+        }
+        // Check 4: Escrow must be settled
+        let escrow = Self::get_escrow(env.clone());
+        if escrow.status != 2 {
+            return 0;
+        }
+        // Check 5: Investor must not have claimed yet
         if Self::get_persistent_investor_claimed(&env, investor.clone()) {
             return 0;
         }
-
-        // Check 4: Current time must be >= investor's claim-not-before
+        // Check 6: Current time must be >= investor's claim-not-before
         let not_before = Self::get_persistent_investor_claim_not_before(&env, investor.clone());
         let now = env.ledger().timestamp();
         if now < not_before {
