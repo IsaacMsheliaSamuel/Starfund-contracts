@@ -52,6 +52,7 @@ mod dispute_release;
 mod allowlist_compaction_tests;
 mod claim_rollback_tests;
 mod rent_bump_plan_tests;
+mod admin_handover_roles_tests;
 
 // Storage XDR compatibility fixtures (issue #404).
 //

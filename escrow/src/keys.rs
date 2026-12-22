@@ -130,15 +130,6 @@ pub(crate) fn callback_context(nonce: u64) -> DataKey {
     DataKey::CallbackContext(nonce)
 }
 
-/// Instance-storage pending callback index entry keyed by `(origin, phase)`.
-///
-/// Single source of truth for the pending callback index family: registration,
-/// consumption, and cancellation (`cancel_callback`) all resolve the key through
-/// this helper so the index cannot diverge across call sites.
-pub(crate) fn pending_callback_index(origin: Address, phase: u32) -> DataKey {
-    DataKey::PendingCallbackIndex(origin, phase)
-}
-
 /// Instance-storage pending payer recovery proposal address.
 ///
 /// Resolved by the recovery write path and by the read-only recovery view getter.
@@ -182,6 +173,10 @@ mod tests {
         assert!(matches!(
             collateral_pledge_key(),
             DataKey::SmeCollateralPledge
+        ));
+        assert!(matches!(
+            collateral_pledge_batch_key(),
+            DataKey::SmeCollateralCommitmentBatch
         ));
     }
 

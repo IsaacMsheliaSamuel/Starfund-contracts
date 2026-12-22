@@ -208,7 +208,9 @@ mod keys;
 mod fixtures;
 
 #[cfg(any(test, feature = "testutils"))]
-pub use fixtures::{DefaultMockToken, MOCK_TOKEN_DEFAULT_BALANCE};
+pub use fixtures::{
+    register_mock_token_if_needed, DefaultMockToken, MOCK_TOKEN_DEFAULT_BALANCE,
+};
 
 /// Compatibility defaults for older allowlist-limit tests and admin helpers.
 pub const DEFAULT_ALLOWLIST_LIMIT: u32 = 100;
@@ -1213,7 +1215,7 @@ pub enum EscrowError {
     /// A dispute has already been opened and is still active.
     DisputeAlreadyOpen = 250,
     /// No dispute is active for this escrow.
-    DisputeNotOpen = 285,
+    DisputeNotOpen = 310,
 
     /// [`StarfundEscrow::execute_callback`] called from an origin address different from the registered origin context.
     CallbackWrongOrigin = 286,
@@ -1273,9 +1275,9 @@ pub enum EscrowError {
     /// [`StarfundEscrow::unfund`] would leave a non-zero residual contribution below
     /// the configured `min_contribution_floor`.  Either unfund the full remaining
     /// contribution or keep the residual at or above the floor.
-    ResidualContributionBelowFloor = 268,
+    ResidualContributionBelowFloor = 305,
     /// [`StarfundEscrow::init`] assigned the same address to two or more distinct roles.
-    RoleAddressesMustBeDistinct = 268,
+    RoleAddressesMustBeDistinct = 306,
     /// [`StarfundEscrow::partial_settle`] called while `funded_amount == 0`.
     ///
     /// Closing funding early on an escrow with no investor contributions would write a
@@ -1284,13 +1286,109 @@ pub enum EscrowError {
     /// [`StarfundEscrow::compute_investor_payout`]. Reject at the transition instead.
     PartialSettleNoFunds = 209,
     /// [`StarfundEscrow::init`] configured token decimals above the supported maximum of 18.
-    FundingTokenDecimalsOutOfRange = 268,
+    FundingTokenDecimalsOutOfRange = 307,
     /// [`StarfundEscrow::init`] used the escrow contract address as the token or recipient.
     InitAddressIsContract = 269,
     /// [`StarfundEscrow::init`] configured `max_per_investor` above the funding target.
-    MaxPerInvestorExceedsAmount = 270,
+    MaxPerInvestorExceedsAmount = 308,
     /// [`StarfundEscrow::init`] configured `min_contribution` above `max_per_investor`.
-    MinContributionExceedsMaxPerInvestor = 271,
+    MinContributionExceedsMaxPerInvestor = 309,
+    /// [`StarfundEscrow::init`] assigned the admin address to the SME role.
+    AdminEqualsSme = 311,
+    /// [`StarfundEscrow::init`] assigned the admin address to the treasury role.
+    AdminEqualsTreasury = 312,
+    /// Proposed admin handover validity window exceeds the maximum supported duration.
+    AdminProposalValidityTooLong = 313,
+    /// Proposed admin handover validity window is shorter than the minimum supported duration.
+    AdminProposalValidityTooShort = 314,
+    /// Initialization attempted on an already initialized contract instance.
+    AlreadyInitialized = 315,
+    /// Callback execution attempted on a callback that was already consumed.
+    CallbackAlreadyConsumed = 316,
+    /// Callback registration attempted when a pending callback is already registered.
+    CallbackAlreadyRegistered = 317,
+    /// Callback execution attempted on a callback that has been cancelled.
+    CallbackCancelled = 318,
+    /// Callback registration or execution supplied an invalid origin address.
+    CallbackInvalidOrigin = 319,
+    /// Callback registration or execution attempted on a terminal escrow.
+    CallbackOnTerminalEscrow = 320,
+    /// [`StarfundEscrow::release`] blocked while a dispute is active.
+    DisputeBlocksRelease = 321,
+    /// Dispute lifecycle call rejected because the escrow is already in a terminal state.
+    DisputeEscrowTerminated = 322,
+    /// Dispute resolution was rejected by validation or policy checks.
+    DisputeResolutionRejected = 323,
+    /// Arithmetic overflow while computing protocol or settlement fees.
+    FeeOverflow = 324,
+    /// [`StarfundEscrow::extend_funding_deadline`] did not strictly extend the deadline.
+    FundingDeadlineNotExtended = 325,
+    /// Funding token decimal configuration does not match the token contract's decimals.
+    FundingTokenDecimalsMismatch = 326,
+    /// Maturity horizon update did not strictly lower the configured horizon.
+    HorizonNotLowered = 327,
+    /// Fee basis-points or fee amount parameter is invalid.
+    InvalidFee = 328,
+    /// Protocol fee rate is outside the allowed basis-points range.
+    InvalidFeeRate = 329,
+    /// Contract upgrade supplied an invalid or zero WASM hash.
+    InvalidWasmHash = 330,
+    /// Attestation mutation blocked while a legal hold is active.
+    LegalHoldBlocksAttestations = 331,
+    /// Contract migration blocked while a legal hold is active.
+    LegalHoldBlocksMigrate = 332,
+    /// Partial settlement blocked while a legal hold is active.
+    LegalHoldBlocksPartialSettle = 333,
+    /// Principal release blocked while a legal hold is active.
+    LegalHoldBlocksRelease = 334,
+    /// Contract upgrade blocked while a legal hold is active.
+    LegalHoldBlocksUpgrade = 335,
+    /// [`StarfundEscrow::set_legal_hold`] requested a state identical to the current hold flag.
+    LegalHoldStateUnchanged = 336,
+    /// Payer rotation or recovery proposed the same address as the current payer.
+    NewPayerSameAsCurrent = 337,
+    /// Caller lacks required authorization for the invoked operation.
+    NotAuthorized = 338,
+    /// Generic checked arithmetic overflow in escrow or fee computation.
+    Overflow = 339,
+    /// [`StarfundEscrow::partial_settle`] called when the escrow is not in open status.
+    PartialSettleNotOpen = 340,
+    /// Caller is neither the configured SME nor Admin for [`StarfundEscrow::partial_settle`].
+    PartialSettleUnauthorizedCaller = 341,
+    /// Contract migration blocked while operational pause is active.
+    PauseBlocksMigrate = 342,
+    /// Contract upgrade blocked while operational pause is active.
+    PauseBlocksUpgrade = 343,
+    /// Attestation mutation blocked while operational pause is active.
+    PausedBlocksAttestations = 344,
+    /// [`StarfundEscrow::cancel_funding`] blocked while operational pause is active.
+    PausedBlocksCancelFunding = 345,
+    /// [`StarfundEscrow::release`] blocked while operational pause is active.
+    PausedBlocksRelease = 346,
+    /// Pause state mutation failed because the supplied scope does not match the active pause scope.
+    PauseScopeMismatch = 347,
+    /// Proposed successor admin cannot be the escrow contract's own address.
+    ProposedAdminIsContractAddress = 348,
+    /// Protocol fee update attempted when the escrow is no longer in open status.
+    ProtocolFeeUpdateNotOpen = 349,
+    /// Admin recovery reason string exceeds the maximum permitted length.
+    RecoverAdminReasonTooLong = 350,
+    /// [`StarfundEscrow::release`] called with a non-positive release amount.
+    ReleaseAmountNotPositive = 351,
+    /// [`StarfundEscrow::release`] requested more than the remaining unreleased principal.
+    ReleaseExceedsRemaining = 352,
+    /// [`StarfundEscrow::release`] called when the escrow is not in funded status.
+    ReleaseNotFunded = 353,
+    /// [`StarfundEscrow::init`] assigned the SME address to the treasury role.
+    SmeEqualsTreasury = 354,
+    /// Callback registration rejected because [`MAX_PENDING_CALLBACKS`] are already pending.
+    TooManyPendingCallbacks = 355,
+    /// Caller is not authorized to invoke this entrypoint.
+    Unauthorized = 356,
+    /// [`StarfundEscrow::unfund`] called with a non-positive amount.
+    UnfundAmountNotPositive = 357,
+    /// Yield rate update attempted after funding has already closed.
+    YieldBpsUpdateFunded = 358,
 }
 
 #[inline(always)]
@@ -1797,6 +1895,16 @@ pub enum DataKey {
     ///
     /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
     InvestorTotalDeposited(Address),
+    /// Per-investor original lock duration (seconds) selected on the first deposit.
+    /// **Persistent** storage. Absent ⇒ `0` (no lock commitment).
+    ///
+    /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
+    InvestorCommittedLockSecs(Address),
+    /// Instance-storage batch of SME collateral commitments from the most recent
+    /// [`StarfundEscrow::record_sme_collateral_commitment_batch`] call. Absent ⇒ empty batch.
+    ///
+    /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
+    SmeCollateralCommitmentBatch,
 }
 
 // --- Data types ---
@@ -3004,7 +3112,7 @@ pub struct InvestorPayoutClaimed {
     /// Gross payout transferred to the investor in the funding token.
     pub payout: i128,
     /// Investor's effective yield in basis points (from stored position).
-    pub effective_yield_bps: u32,
+    pub effective_yield_bps: i64,
     /// Original commitment duration in seconds (from stored position).
     pub commitment_lock_secs: u64,
 }
@@ -4415,7 +4523,7 @@ impl StarfundEscrow {
     /// | Funding has commenced (`funded_amount > 0`) | [`EscrowError::PayerImmutableAfterFunding`] |
     /// | `new_payer == current payer` | [`EscrowError::NewPayerSameAsCurrent`] |
     pub fn rotate_payer(env: Env, new_payer: Address, expected_nonce: u32) -> InvoiceEscrow {
-        Self::guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksPayerRotation);
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksPayerRotation);
         guard_not_paused(
             &env,
             EscrowError::PausedBlocksPayerRotation,
@@ -4491,6 +4599,41 @@ impl StarfundEscrow {
             .unwrap_or_else(|| fail(env, EscrowError::EscrowNotInitialized));
         escrow.sme_address.require_auth();
         escrow
+    }
+
+    /// Validate that a proposed or accepting admin candidate does not collide with
+    /// the escrow contract's own address or any distinct operational role
+    /// (`sme_address`, `payer`, or [`DataKey::Treasury`]).
+    ///
+    /// Shared by [`StarfundEscrow::propose_admin`] and [`StarfundEscrow::accept_admin`]
+    /// so role separation enforced at `init` holds across two-step admin handovers and
+    /// intervening role rotations.
+    fn ensure_admin_candidate_distinct_from_roles(
+        env: &Env,
+        escrow: &InvoiceEscrow,
+        candidate: &Address,
+    ) {
+        ensure(
+            env,
+            *candidate != env.current_contract_address(),
+            EscrowError::ProposedAdminIsContractAddress,
+        );
+        ensure(
+            env,
+            *candidate != escrow.sme_address && *candidate != escrow.payer,
+            EscrowError::RoleAddressesMustBeDistinct,
+        );
+        if let Some(treasury) = env
+            .storage()
+            .instance()
+            .get::<DataKey, Address>(&DataKey::Treasury)
+        {
+            ensure(
+                env,
+                *candidate != treasury,
+                EscrowError::RoleAddressesMustBeDistinct,
+            );
+        }
     }
 
     /// Validate and atomically consume the admin nonce for replay protection.
@@ -5110,7 +5253,7 @@ impl StarfundEscrow {
     ///   account has no recorded deposit history.
     ///
     /// Pure read: no auth, no storage writes.
-    pub fn get_total_deposited_with_provenance(env: Env, investor: Address) -> DepositTotalView {
+    pub fn get_deposit_total_view(env: Env, investor: Address) -> DepositTotalView {
         let total_key = keys::investor_total_deposited(investor.clone());
         if let Some(total) = env.storage().persistent().get::<_, i128>(&total_key) {
             return DepositTotalView {
@@ -6243,7 +6386,7 @@ impl StarfundEscrow {
         }
 
         let commitment = SmeCollateralCommitment {
-            asset,
+            asset: asset.clone(),
             amount,
             recorded_at: now,
         };
@@ -7703,10 +7846,8 @@ impl StarfundEscrow {
         Self::consume_admin_nonce(&env, expected_nonce);
 
         // Check operational pause is not active (issue #250)
-        if let Some(pause_state) = Self::get_pause_state(env.clone()) {
-            if pause_state.active != 0 {
-                fail(&env, EscrowError::PauseBlocksMigrate)
-            }
+        if Self::get_pause_state(env.clone()).is_some() {
+            fail(&env, EscrowError::PauseBlocksMigrate)
         }
 
         // Check legal hold is not active (issue #250)
@@ -7763,10 +7904,8 @@ impl StarfundEscrow {
         Self::consume_admin_nonce(&env, expected_nonce);
 
         // Check operational pause is not active (issue #249)
-        if let Some(pause_state) = Self::get_pause_state(env.clone()) {
-            if pause_state.active != 0 {
-                fail(&env, EscrowError::PauseBlocksUpgrade)
-            }
+        if Self::get_pause_state(env.clone()).is_some() {
+            fail(&env, EscrowError::PauseBlocksUpgrade)
         }
 
         // Check legal hold is not active (issue #249)
@@ -8865,7 +9004,6 @@ impl StarfundEscrow {
 
         // Populate event metadata from stored investor position (issue #432).
         let effective_yield_bps = Self::get_persistent_investor_effective_yield(&env, investor.clone())
-            .map(|y| y as u32)
             .unwrap_or(escrow.yield_bps);
         let commitment_lock_secs = Self::get_persistent_investor_committed_lock_secs(&env, investor.clone());
 
@@ -9736,12 +9874,12 @@ impl StarfundEscrow {
         // Prevent proposing the contract address itself as admin (issue #251)
         ensure(
             &env,
-            new_admin.clone() != Address::from_contract_id(&env),
+            new_admin != env.current_contract_address(),
             EscrowError::ProposedAdminIsContractAddress,
         );
 
         // Preserve the init-time role separation: the nominee must not collide with
-        // the current SME or treasury (issue #430).
+        // the current SME, payer, treasury, or contract address (issues #430, #490).
         Self::ensure_admin_candidate_distinct_from_roles(&env, &escrow, &new_admin);
 
         let previous_pending: Option<Address> =
@@ -9761,6 +9899,7 @@ impl StarfundEscrow {
             .publish(&env);
         }
 
+        let window = validity_window_secs.unwrap_or(DEFAULT_ADMIN_PROPOSAL_VALIDITY_SECS);
         let expiry = env
             .ledger()
             .timestamp()
@@ -10772,12 +10911,13 @@ impl StarfundEscrow {
     /// Diagnostic classification of an investor's claim marker
     /// (`DataKey::InvestorClaimed`) for operator runbooks.
     ///
-    /// A fresh investor without a claim marker is reported as
-    /// [`InvestorKeyState::AbsentOptional`] — never as proven expired. When the
-    /// key is absent but archival state cannot be confirmed from ledger evidence
-    /// the result is [`InvestorKeyState::UnknownArchival`]. Only when the caller
-    /// supplies ledger evidence (`archival_confirmed = true`) is the key reported
-    /// as [`InvestorKeyState::ConfirmedExpired`].
+    /// When the claim marker exists in persistent storage, the function returns
+    /// [`InvestorKeyState::Present`]. When the key is absent and archival state
+    /// cannot be confirmed from ledger evidence (`archival_confirmed = false`),
+    /// the result is [`InvestorKeyState::UnknownArchival`] — never proven
+    /// expired. Only when the key is absent and the caller supplies ledger
+    /// evidence (`archival_confirmed = true`) is the key reported as
+    /// [`InvestorKeyState::ConfirmedExpired`].
     ///
     /// This is a pure read: no authorization, no storage writes.
     pub fn classify_investor_claim_key(
@@ -10787,8 +10927,7 @@ impl StarfundEscrow {
     ) -> InvestorKeyState {
         let key = DataKey::InvestorClaimed(investor);
         if env.storage().persistent().has(&key) {
-            // Present: the key exists, so it is neither absent nor expired.
-            return InvestorKeyState::AbsentOptional;
+            return InvestorKeyState::Present;
         }
         if archival_confirmed {
             InvestorKeyState::ConfirmedExpired
@@ -10852,9 +10991,10 @@ pub const MAX_CALLBACK_PAGE_LIMIT: u32 = 50;
 
 /// Classification of an investor storage key for operator diagnostics.
 ///
-/// Distinguishes a key that was **never created** (optional key absence) from a
-/// key whose archival state cannot be confirmed from ledger evidence, and from a
-/// key that is **proven** expired by ledger evidence.
+/// Distinguishes a key that is **present** in persistent storage, a key that was
+/// **never created** (optional key absence), a key whose archival state cannot be
+/// confirmed from ledger evidence, and a key that is **proven** expired by ledger
+/// evidence.
 #[contracttype]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvestorKeyState {
@@ -10866,6 +11006,8 @@ pub enum InvestorKeyState {
     UnknownArchival,
     /// The key is absent **and** ledger evidence confirms archival/expiry.
     ConfirmedExpired,
+    /// The key exists in persistent storage.
+    Present,
 }
 
 /// Read-only view of the active payer recovery proposal returned by
@@ -10922,7 +11064,7 @@ pub struct ReconciliationView {
 }
 
 /// Provenance of the cumulative total returned by
-/// [`StarfundEscrow::get_total_deposited_with_provenance`].
+/// [`StarfundEscrow::get_deposit_total_view`].
 #[contracttype]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DepositTotalProvenance {
@@ -10935,7 +11077,7 @@ pub enum DepositTotalProvenance {
     Unknown = 2,
 }
 
-/// Read-only view returned by [`StarfundEscrow::get_total_deposited_with_provenance`].
+/// Read-only view returned by [`StarfundEscrow::get_deposit_total_view`].
 ///
 /// Carries the same numeric `total` as [`StarfundEscrow::get_total_deposited`] plus
 /// the [`DepositTotalProvenance`] that explains how it was derived.
@@ -11133,6 +11275,8 @@ mod callback_diagnostics_tests {
                 false,
             );
             assert_eq!(state, InvestorKeyState::UnknownArchival);
+            assert_ne!(state, InvestorKeyState::ConfirmedExpired);
+            assert_ne!(state, InvestorKeyState::Present);
         });
     }
 
@@ -11144,12 +11288,19 @@ mod callback_diagnostics_tests {
             env.storage()
                 .persistent()
                 .set(&DataKey::InvestorClaimed(investor.clone()), &true);
-            let state = StarfundEscrow::classify_investor_claim_key(
+            let state_unconfirmed = StarfundEscrow::classify_investor_claim_key(
                 env.clone(),
-                investor,
+                investor.clone(),
                 false,
             );
-            assert_eq!(state, InvestorKeyState::AbsentOptional);
+            assert_eq!(state_unconfirmed, InvestorKeyState::Present);
+
+            let state_confirmed = StarfundEscrow::classify_investor_claim_key(
+                env.clone(),
+                investor,
+                true,
+            );
+            assert_eq!(state_confirmed, InvestorKeyState::Present);
         });
     }
 
@@ -11158,12 +11309,19 @@ mod callback_diagnostics_tests {
         let env = Env::default();
         with_contract(&env, |_| {
             let investor = Address::generate(&env);
-            let state = StarfundEscrow::classify_investor_claim_key(
+            let without_evidence = StarfundEscrow::classify_investor_claim_key(
+                env.clone(),
+                investor.clone(),
+                false,
+            );
+            assert_eq!(without_evidence, InvestorKeyState::UnknownArchival);
+
+            let with_evidence = StarfundEscrow::classify_investor_claim_key(
                 env.clone(),
                 investor,
                 true,
             );
-            assert_eq!(state, InvestorKeyState::ConfirmedExpired);
+            assert_eq!(with_evidence, InvestorKeyState::ConfirmedExpired);
         });
     }
 
@@ -11331,3 +11489,126 @@ mod callback_diagnostics_tests {
 // registration scaffolding) now live in `escrow/src/fixtures.rs` behind an explicit
 // `cfg(any(test, feature = "testutils"))` boundary so production WASM excludes them.
 // See issue #387.
+
+#[cfg(test)]
+mod escrow_error_uniqueness_tests {
+    use super::EscrowError;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn escrow_error_reconciled_discriminants_are_unique() {
+        let variants = [
+            EscrowError::MaxUniqueInvestorsExceedsSupported,
+            EscrowError::PerInvestorCapExceedsFundingTarget,
+            EscrowError::PerInvestorCapBelowMinContributionFloor,
+            EscrowError::HorizonNotRaised,
+            EscrowError::ResidualContributionBelowFloor,
+            EscrowError::RoleAddressesMustBeDistinct,
+            EscrowError::FundingTokenDecimalsOutOfRange,
+            EscrowError::MaxPerInvestorExceedsAmount,
+            EscrowError::MinContributionExceedsMaxPerInvestor,
+            EscrowError::DisputeNotOpen,
+            EscrowError::AdminEqualsSme,
+            EscrowError::AdminEqualsTreasury,
+            EscrowError::AdminProposalValidityTooLong,
+            EscrowError::AdminProposalValidityTooShort,
+            EscrowError::AlreadyInitialized,
+            EscrowError::CallbackAlreadyConsumed,
+            EscrowError::CallbackAlreadyRegistered,
+            EscrowError::CallbackCancelled,
+            EscrowError::CallbackInvalidOrigin,
+            EscrowError::CallbackOnTerminalEscrow,
+            EscrowError::DisputeBlocksRelease,
+            EscrowError::DisputeEscrowTerminated,
+            EscrowError::DisputeResolutionRejected,
+            EscrowError::FeeOverflow,
+            EscrowError::FundingDeadlineNotExtended,
+            EscrowError::FundingTokenDecimalsMismatch,
+            EscrowError::HorizonNotLowered,
+            EscrowError::InvalidFee,
+            EscrowError::InvalidFeeRate,
+            EscrowError::InvalidWasmHash,
+            EscrowError::LegalHoldBlocksAttestations,
+            EscrowError::LegalHoldBlocksMigrate,
+            EscrowError::LegalHoldBlocksPartialSettle,
+            EscrowError::LegalHoldBlocksRelease,
+            EscrowError::LegalHoldBlocksUpgrade,
+            EscrowError::LegalHoldStateUnchanged,
+            EscrowError::NewPayerSameAsCurrent,
+            EscrowError::NotAuthorized,
+            EscrowError::Overflow,
+            EscrowError::PartialSettleNotOpen,
+            EscrowError::PartialSettleUnauthorizedCaller,
+            EscrowError::PauseBlocksMigrate,
+            EscrowError::PauseBlocksUpgrade,
+            EscrowError::PausedBlocksAttestations,
+            EscrowError::PausedBlocksCancelFunding,
+            EscrowError::PausedBlocksRelease,
+            EscrowError::PauseScopeMismatch,
+            EscrowError::ProposedAdminIsContractAddress,
+            EscrowError::ProtocolFeeUpdateNotOpen,
+            EscrowError::RecoverAdminReasonTooLong,
+            EscrowError::ReleaseAmountNotPositive,
+            EscrowError::ReleaseExceedsRemaining,
+            EscrowError::ReleaseNotFunded,
+            EscrowError::SmeEqualsTreasury,
+            EscrowError::TooManyPendingCallbacks,
+            EscrowError::Unauthorized,
+            EscrowError::UnfundAmountNotPositive,
+            EscrowError::YieldBpsUpdateFunded,
+        ];
+        let mut seen = BTreeSet::new();
+        for variant in variants {
+            let code = variant as u32;
+            assert!(
+                seen.insert(code),
+                "duplicate EscrowError discriminant {code} for {variant:?}"
+            );
+        }
+    }
+}
+
+mod deposit_total_view_tests {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+
+    fn with_contract<R>(env: &Env, f: impl FnOnce(&Address) -> R) -> R {
+        let contract_id = env.register(StarfundEscrow, ());
+        env.as_contract(&contract_id, || f(&contract_id))
+    }
+
+    #[test]
+    fn get_deposit_total_view_returns_all_provenance_variants() {
+        let env = Env::default();
+        with_contract(&env, |_| {
+            let recorded = Address::generate(&env);
+            let fallback = Address::generate(&env);
+            let unknown = Address::generate(&env);
+
+            env.storage()
+                .persistent()
+                .set(&keys::investor_total_deposited(recorded.clone()), &2_500i128);
+            env.storage()
+                .persistent()
+                .set(&keys::investor_contribution(recorded.clone()), &1_000i128);
+
+            env.storage()
+                .persistent()
+                .set(&keys::investor_contribution(fallback.clone()), &1_000i128);
+
+            let recorded_view = StarfundEscrow::get_deposit_total_view(env.clone(), recorded);
+            assert_eq!(recorded_view.total, 2_500i128);
+            assert_eq!(recorded_view.provenance, DepositTotalProvenance::Recorded);
+
+            let fallback_view = StarfundEscrow::get_deposit_total_view(env.clone(), fallback);
+            assert_eq!(fallback_view.total, 1_000i128);
+            assert_eq!(fallback_view.provenance, DepositTotalProvenance::Fallback);
+
+            let unknown_view = StarfundEscrow::get_deposit_total_view(env.clone(), unknown);
+            assert_eq!(unknown_view.total, 0i128);
+            assert_eq!(unknown_view.provenance, DepositTotalProvenance::Unknown);
+        });
+    }
+}
+    }
+}

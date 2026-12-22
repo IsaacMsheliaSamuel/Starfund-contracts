@@ -48,7 +48,7 @@ re-implementing storage reads to guarantee identical semantics.
 **Per-Investor State:**
 - [get_contribution](#get_contributioninvestor-address--i128)
 - [get_total_deposited](#get_total_depositedinvestor-address--i128)
-- [get_total_deposited_with_provenance](#get_total_deposited_with_provenanceinvestor-address--deposittotalview)
+- [get_deposit_total_view](#get_deposit_total_viewinvestor-address--deposittotalview)
 - [get_unique_funder_count](#get_unique_funder_count--u32)
 - [get_investor_yield_bps](#get_investor_yield_bpsinvestor-address--i64)
 - [get_investor_claim_not_before](#get_investor_claim_not_beforeinvestor-address--u64)
@@ -642,11 +642,11 @@ best available lower bound; earlier unfunds cannot be reconstructed on-chain.
 
 ---
 
-### `get_total_deposited_with_provenance(investor: Address) → DepositTotalView`
+### `get_deposit_total_view(investor: Address) → DepositTotalView`
 
 **Storage keys:** `DataKey::InvestorTotalDeposited(investor)` (persistent), falling back to
 `DataKey::InvestorContribution(investor)` (persistent)
-**Signature:** `pub fn get_total_deposited_with_provenance(env: Env, investor: Address) -> DepositTotalView`
+**Signature:** `pub fn get_deposit_total_view(env: Env, investor: Address) -> DepositTotalView`
 
 Companion view to [`get_total_deposited`](#get_total_depositedinvestor-address--i128) that returns the
 same numeric total **plus** its provenance, so integrators can distinguish a fully recorded cumulative
