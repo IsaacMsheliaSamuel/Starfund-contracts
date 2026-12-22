@@ -109,6 +109,20 @@ pub(crate) fn callback_context(nonce: u64) -> DataKey {
     DataKey::CallbackContext(nonce)
 }
 
+/// Instance-storage pending payer recovery proposal address.
+///
+/// Resolved by the recovery write path and by the read-only recovery view getter.
+pub(crate) fn pending_payer() -> DataKey {
+    DataKey::PendingPayer
+}
+
+/// Instance-storage pending payer recovery proposal expiration timestamp.
+///
+/// Resolved by the recovery write path and by the read-only recovery view getter.
+pub(crate) fn pending_payer_expiry() -> DataKey {
+    DataKey::PendingPayerExpiry
+}
+
 /// Instance-storage running total of principal released to the SME via [`StarfundEscrow::release`].
 pub(crate) fn released_amount() -> DataKey {
     DataKey::ReleasedAmount
@@ -133,6 +147,10 @@ mod tests {
         assert!(matches!(
             collateral_pledge_key(),
             DataKey::SmeCollateralPledge
+        ));
+        assert!(matches!(
+            collateral_pledge_batch_key(),
+            DataKey::SmeCollateralCommitmentBatch
         ));
     }
 }

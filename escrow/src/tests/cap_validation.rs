@@ -2477,6 +2477,93 @@ fn test_lower_cap_below_floor_rejected_before_mutation() {
 }
 
 #[test]
+fn test_lower_max_per_investor_succeeds() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let client = deploy(&env);
+    let admin = Address::generate(&env);
+    let sme = Address::generate(&env);
+
+    init_floor_cap_policy(&env, &client, &admin, &sme, "INV564_OK", 100, 10, 20);
+    assert_eq!(client.get_max_per_investor_cap(), Some(20));
+
+    let returned = client.lower_max_per_investor(&15i128);
+    assert_eq!(returned, 15);
+    assert_eq!(client.get_max_per_investor_cap(), Some(15));
+
+    let inv = Address::generate(&env);
+    client.fund(&inv, &15i128);
+    assert_eq!(client.get_contribution(&inv), 15);
+}
+
+#[test]
+fn test_lower_max_per_investor_not_lowered_rejects_equal() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let client = deploy(&env);
+    let admin = Address::generate(&env);
+    let sme = Address::generate(&env);
+
+    init_floor_cap_policy(&env, &client, &admin, &sme, "INV564_EQ", 100, 10, 20);
+    assert_contract_error(
+        client.try_lower_max_per_investor(&20i128),
+        EscrowError::MaxPerInvestorCapNotLowered,
+    );
+    assert_eq!(client.get_max_per_investor_cap(), Some(20));
+}
+
+#[test]
+fn test_lower_max_per_investor_rejects_non_positive() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let client = deploy(&env);
+    let admin = Address::generate(&env);
+    let sme = Address::generate(&env);
+
+    init_floor_cap_policy(&env, &client, &admin, &sme, "INV564_NP", 100, 10, 20);
+    assert_contract_error(
+        client.try_lower_max_per_investor(&0i128),
+        EscrowError::MaxPerInvestorCapNotPositive,
+    );
+    assert_contract_error(
+        client.try_lower_max_per_investor(&-1i128),
+        EscrowError::MaxPerInvestorCapNotPositive,
+    );
+    assert_eq!(client.get_max_per_investor_cap(), Some(20));
+}
+
+#[test]
+fn test_lower_max_per_investor_rejects_when_no_cap_configured() {
+    let env = Env::default();
+    let (client, admin, sme) = setup(&env);
+    default_init(&client, &env, &admin, &sme);
+
+    assert_eq!(client.get_max_per_investor_cap(), None);
+    assert_contract_error(
+        client.try_lower_max_per_investor(&10i128),
+        EscrowError::MaxPerInvestorCapNotConfigured,
+    );
+}
+
+#[test]
+fn test_lower_max_per_investor_rejects_when_not_open() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let client = deploy(&env);
+    let admin = Address::generate(&env);
+    let sme = Address::generate(&env);
+
+    init_floor_cap_policy(&env, &client, &admin, &sme, "INV564_ST", 100, 10, 20);
+    client.cancel_funding(&0u32);
+
+    assert_contract_error(
+        client.try_lower_max_per_investor(&15i128),
+        EscrowError::PerInvestorCapLowerNotOpen,
+    );
+    assert_eq!(client.get_max_per_investor_cap(), Some(20));
+}
+
+#[test]
 fn test_update_funding_target_revalidates_constraints() {
     use soroban_sdk::testutils::Events as _;
 

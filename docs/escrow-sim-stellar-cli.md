@@ -38,7 +38,7 @@
 | Requirement | Version / Notes |
 |---|---|
 | Stellar CLI | v22.x (tested baseline: v22.0.1) |
-| Rust toolchain | **1.85.1** (pinned by [`rust-toolchain.toml`](../rust-toolchain.toml)) |
+| Rust toolchain | **1.91.0** (pinned by [`rust-toolchain.toml`](../rust-toolchain.toml)) |
 | `wasm32v1-none` target | `rustup target add wasm32v1-none` |
 | `soroban-sdk` | 25.0 (tested baseline with the CLI version above) |
 | Docker (optional) | for `stellar container start` standalone node |
@@ -62,7 +62,7 @@ stellar --version
 # stellar 22.0.1 (tested baseline)
 
 rustc --version
-# rustc 1.85.1 (pinned by rust-toolchain.toml)
+# rustc 1.91.0 (pinned by rust-toolchain.toml)
 
 rustup show
 # confirms the active toolchain and installed wasm32v1-none target

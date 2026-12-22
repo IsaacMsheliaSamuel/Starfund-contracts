@@ -8,7 +8,7 @@ tokenized invoices until settlement.
 
 ## Prerequisites
 
-- Rust 1.85.1 (pinned in `rust-toolchain.toml`)
+- Rust 1.91.0 (pinned in `rust-toolchain.toml`)
 - `wasm32v1-none` target for WASM builds: `rustup target add wasm32v1-none`
 - Soroban / Stellar CLI (optional — for deployment and contract interaction)
 

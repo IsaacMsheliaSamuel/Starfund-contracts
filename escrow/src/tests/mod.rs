@@ -41,6 +41,8 @@ pub use test_utils::{
 
 // Claim-rollback coverage for `claim_investor_payout` (active).
 mod claim_rollback_tests;
+mod rent_bump_plan_tests;
+mod admin_handover_roles_tests;
 
 // Funding-deadline mutation coverage for `update_funding_deadline`
 // (issue #563, active).

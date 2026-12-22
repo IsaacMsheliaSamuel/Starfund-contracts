@@ -98,6 +98,25 @@ fn test_release_unauthorized() {
     assert!(res.is_err());
 }
 
+#[test]
+fn test_get_released_amount_after_partial_and_final_release() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (client, _, _) = init_and_fund_with_real_token(&env, TARGET, "INV567");
+
+    assert_eq!(client.get_released_amount(), 0);
+
+    let partial = TARGET / 4;
+    client.release(&partial);
+    assert_eq!(client.get_released_amount(), partial);
+    assert_eq!(client.get_escrow().status, 1); // still Funded
+
+    let remaining = TARGET - partial;
+    client.release(&remaining);
+    assert_eq!(client.get_released_amount(), TARGET);
+    assert_eq!(client.get_escrow().status, 3); // Withdrawn (final release)
+}
+
 /// Helper to init and fund an escrow with protocol fees
 fn init_and_fund_with_protocol_fee<'a>(
     env: &'a Env,

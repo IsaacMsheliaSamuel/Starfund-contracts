@@ -4471,6 +4471,150 @@ fn test_raise_maturity_max_horizon_requires_current_admin_nonce() {
     );
     assert_eq!(client.get_maturity_max_horizon(), new_horizon);
 }
+
+// ── lower_maturity_max_horizon ────────────────────────────────────────────
+
+#[test]
+fn test_lower_maturity_max_horizon_succeeds() {
+    let env = Env::default();
+    let (client, admin, sme) = setup(&env);
+    let (token, treasury) = free_addresses(&env);
+    client.init(
+        &admin,
+        &soroban_sdk::String::from_str(&env, "LMMH001"),
+        &sme,
+        &1_000i128,
+        &500i64,
+        &0u64,
+        &token,
+        &None,
+        &treasury,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None);
+
+    let default_horizon = DEFAULT_MATURITY_MAX_HORIZON_SECS;
+    let lower = default_horizon - 3_600;
+    let returned = client.lower_maturity_max_horizon(&lower);
+    assert_eq!(returned, lower);
+    assert_eq!(client.get_maturity_max_horizon(), lower);
+}
+
+#[test]
+fn test_lower_maturity_max_horizon_not_lowered_panics() {
+    let env = Env::default();
+    let (client, admin, sme) = setup(&env);
+    let (token, treasury) = free_addresses(&env);
+    client.init(
+        &admin,
+        &soroban_sdk::String::from_str(&env, "LMMH002"),
+        &sme,
+        &1_000i128,
+        &500i64,
+        &0u64,
+        &token,
+        &None,
+        &treasury,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None);
+
+    let default_horizon = DEFAULT_MATURITY_MAX_HORIZON_SECS;
+    assert_contract_error(
+        client.try_lower_maturity_max_horizon(&default_horizon),
+        EscrowError::HorizonNotLowered,
+    );
+    assert_eq!(client.get_maturity_max_horizon(), default_horizon);
+}
+
+#[test]
+fn test_lower_maturity_max_horizon_rejects_when_below_current_maturity() {
+    let env = Env::default();
+    env.ledger().set_timestamp(10_000);
+    let (client, admin, sme) = setup(&env);
+    let (token, treasury) = free_addresses(&env);
+    let default_horizon = DEFAULT_MATURITY_MAX_HORIZON_SECS;
+    let maturity = 10_000 + 20_000;
+    client.init(
+        &admin,
+        &soroban_sdk::String::from_str(&env, "LMMH003"),
+        &sme,
+        &1_000i128,
+        &500i64,
+        &maturity,
+        &token,
+        &None,
+        &treasury,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None);
+
+    let too_low = 10_000u64; // now + 10_000 < maturity
+    assert_contract_error(
+        client.try_lower_maturity_max_horizon(&too_low),
+        EscrowError::MaturityExceedsMaxHorizon,
+    );
+    assert_eq!(client.get_maturity_max_horizon(), default_horizon);
+    assert_eq!(client.get_escrow().maturity, maturity);
+}
+
+#[test]
+fn test_lower_maturity_max_horizon_overflow_is_rejected() {
+    let env = Env::default();
+    env.ledger().set_timestamp(1_000);
+    let (client, admin, sme) = setup(&env);
+    let (token, treasury) = free_addresses(&env);
+    client.init(
+        &admin,
+        &soroban_sdk::String::from_str(&env, "LMMH004"),
+        &sme,
+        &1_000i128,
+        &500i64,
+        &0u64,
+        &token,
+        &None,
+        &treasury,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None);
+
+    env.ledger().set_timestamp(u64::MAX - 10);
+    let default_horizon = DEFAULT_MATURITY_MAX_HORIZON_SECS;
+    let new_horizon = default_horizon - 1;
+    assert_contract_error(
+        client.try_lower_maturity_max_horizon(&new_horizon),
+        EscrowError::MaturityExceedsMaxHorizon,
+    );
+    assert_eq!(client.get_maturity_max_horizon(), default_horizon);
+}
 // ── Issue #552: get_pending_admin_remaining_secs ─────────────────────────────
 
 #[test]

@@ -428,8 +428,8 @@ fn total_deposited_provenance_distinguishes_fallback_from_recorded() {
     assert_eq!(client.get_total_deposited(&legacy), 1_000i128);
     assert_eq!(client.get_total_deposited(&recorded), 1_000i128);
 
-    let legacy_view = client.get_total_deposited_with_provenance(&legacy);
-    let recorded_view = client.get_total_deposited_with_provenance(&recorded);
+    let legacy_view = client.get_deposit_total_view(&legacy);
+    let recorded_view = client.get_deposit_total_view(&recorded);
 
     assert_eq!(legacy_view.total, 1_000i128);
     assert_eq!(recorded_view.total, 1_000i128);
@@ -454,7 +454,7 @@ fn total_deposited_provenance_identifies_unknown_account() {
     let client = &fx.client;
 
     let stranger = Address::generate(&env);
-    let view = client.get_total_deposited_with_provenance(&stranger);
+    let view = client.get_deposit_total_view(&stranger);
 
     assert_eq!(view.total, 0i128);
     assert_eq!(view.provenance, crate::DepositProvenance::Unknown);

@@ -1929,6 +1929,73 @@ fn test_batch_bump_ttl_handles_missing_persistent_keys() {
 }
 
 #[test]
+fn test_bump_ttl_rejects_empty_batch() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (client, admin, sme) = setup(&env);
+    let (funding_token, treasury) = free_addresses(&env);
+
+    client.init(
+        &admin,
+        &soroban_sdk::String::from_str(&env, "TTL004"),
+        &sme,
+        &100,
+        &10,
+        &0,
+        &funding_token,
+        &None,
+        &treasury,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+    );
+
+    let investors = SorobanVec::new(&env);
+    assert_contract_error(client.try_bump_ttl(&investors), EscrowError::BumpTtlBatchEmpty);
+}
+
+#[test]
+fn test_bump_ttl_rejects_oversized_batch() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (client, admin, sme) = setup(&env);
+    let (funding_token, treasury) = free_addresses(&env);
+
+    client.init(
+        &admin,
+        &soroban_sdk::String::from_str(&env, "TTL005"),
+        &sme,
+        &100,
+        &10,
+        &0,
+        &funding_token,
+        &None,
+        &treasury,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+    );
+
+    let mut investors = SorobanVec::new(&env);
+    // MAX_BUMP_TTL_BATCH is 32; 33 should fail.
+    for _ in 0..33u32 {
+        investors.push_back(Address::generate(&env));
+    }
+    assert_contract_error(
+        client.try_bump_ttl(&investors),
+        EscrowError::BumpTtlBatchTooLarge,
+    );
+}
+
+#[test]
 fn test_sweep_not_terminal() {
     let env = Env::default();
     env.mock_all_auths();
