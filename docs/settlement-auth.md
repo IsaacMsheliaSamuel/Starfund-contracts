@@ -184,8 +184,8 @@ Investor reclaims their recorded principal when escrow is cancelled.
 |--------|--------|
 | **Authorized caller** | `investor` (self-auth) |
 | **Auth check** | `investor.require_auth()` |
-| **Legal-hold gate** | **Not checked** (refund is not hold-gated) |
-| **Operational pause** | **Not checked** |
+| **Legal-hold gate** | Blocked if `LegalHold == true` → `LegalHoldBlocksRefund (154)` |
+| **Operational pause gate** | Blocked if paused in `Claims` scope (or `All`) → `PausedBlocksRefund (219)` |
 | **Status precondition** | `status == 4` (Cancelled) → `RefundNotCancelled (142)` if not |
 | **Contribution check** | `InvestorContribution > 0` → `NoContributionToRefund (143)` |
 | **Idempotency** | Contribution zeroed **before** transfer (checks-effects-interactions) |
@@ -271,6 +271,8 @@ Treasury sweeps residual funding-token balance from a terminal escrow (status 2,
 | 211 | `PausedBlocksSettlement` | `settle()` when paused |
 | 212 | `PausedBlocksWithdrawal` | `withdraw()` when paused |
 | 213 | `PausedBlocksInvestorClaims` | `claim_investor_payout()` when paused |
+| 219 | `PausedBlocksRefund` | `refund()` / `refund_batch()` when paused (`Claims` scope or `All`) |
+| 154 | `LegalHoldBlocksRefund` | `refund()` / `refund_batch()` with active legal hold |
 | 30 | `LegalHoldBlocksTreasuryDustSweep` | `sweep_terminal_dust()` with active legal hold |
 | 33 | `DustSweepNotTerminal` | `sweep_terminal_dust()` on non-terminal status |
 | 42 | `SweepExceedsLiabilityFloor` | Sweep would leave balance < outstanding refunds |
@@ -351,9 +353,9 @@ client.refund(&investor);  // requires investor auth
 
 1. **Mutual exclusivity of SME terminal paths**: From `status == 1`, only one of `settle()` or `withdraw()` can succeed. After either, `status != 1` so the other is blocked.
 
-2. **Legal hold is a global block**: When `LegalHold == true`, all settlement-related entrypoints except `refund()` are blocked.
+2. **Legal hold is a global block**: When `LegalHold == true`, all settlement-related entrypoints, including `refund()` and `refund_batch()`, are blocked.
 
-3. **Operational pause is narrower**: Pause blocks `settle`, `withdraw`, `claim_investor_payout`, and `fund` — but **not** `partial_settle`, `cancel_funding`, `refund`, or `sweep_terminal_dust`.
+3. **Operational pause is narrower**: Pause blocks `settle`, `withdraw`, `claim_investor_payout`, `refund`, `refund_batch`, and `fund` — but **not** `partial_settle`, `cancel_funding`, or `sweep_terminal_dust`. Refunds use the investor-payout (`Claims`) pause family.
 
 4. **Admin vs SME authority**: 
    - Admin: `cancel_funding`, `partial_settle`, `set_legal_hold`, `set_paused`, `sweep_terminal_dust` (via treasury)

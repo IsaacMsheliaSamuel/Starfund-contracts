@@ -24,7 +24,8 @@ use super::{
 };
 use crate::{
     EscrowError, EscrowSettled, InvoiceEscrow, StarfundEscrow, SettlementConfig,
-    SettlementBatchStatus, SettlementReadiness, SettlementResult, SmeWithdrew, YieldTier,
+    SettlementBatchStatus, SettlementBlockedReason, SettlementReadiness, SettlementResult,
+    SmeWithdrew, YieldTier,
 };
 use soroban_sdk::{
     symbol_short,
@@ -185,6 +186,7 @@ fn withdraw_emits_event() {
             amount: TARGET,
             recipient: sme,
             fee: 0,
+            gross: TARGET,
         },
         "SmeWithdrew payload must carry the net payout"
     );
@@ -373,6 +375,7 @@ fn withdraw_event_reports_fee_and_net_from_shared_helper() {
             amount: expected_net,
             recipient: sme,
             fee: expected_fee,
+            gross: TARGET,
         }
         .to_xdr(&env, &contract_id)
     );
@@ -2282,6 +2285,7 @@ fn test_settlement_readiness_open_not_ready() {
             legal_hold_active: false,
             maturity_reached: true, // maturity == 0 ⇒ vacuously reached
             ready_now: false,
+            blocked_reason: Some(SettlementBlockedReason::NotFunded),
         }
     );
     assert!(!r.ready_now);
@@ -3892,7 +3896,7 @@ fn update_yield_bps_in_bounds_updates_storage() {
     let env = Env::default();
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_SET_01", 500);
 
-    let updated = client.update_yield_bps(&800i64);
+    let updated = client.update_yield_bps(&800i64, &client.get_admin_nonce());
 
     assert_eq!(updated.yield_bps, 800i64);
     assert_eq!(client.get_escrow().yield_bps, 800i64);
@@ -3904,7 +3908,7 @@ fn update_yield_bps_zero_is_accepted() {
     let env = Env::default();
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_SET_02", 500);
 
-    let updated = client.update_yield_bps(&0i64);
+    let updated = client.update_yield_bps(&0i64, &client.get_admin_nonce());
 
     assert_eq!(updated.yield_bps, 0i64);
     assert_eq!(client.get_escrow().yield_bps, 0i64);
@@ -3916,7 +3920,7 @@ fn update_yield_bps_ten_thousand_is_accepted() {
     let env = Env::default();
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_SET_03", 500);
 
-    let updated = client.update_yield_bps(&10_000i64);
+    let updated = client.update_yield_bps(&10_000i64, &client.get_admin_nonce());
 
     assert_eq!(updated.yield_bps, 10_000i64);
     assert_eq!(client.get_escrow().yield_bps, 10_000i64);
@@ -3929,7 +3933,7 @@ fn update_yield_bps_returned_escrow_matches_stored_escrow() {
     let env = Env::default();
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_SET_04", 300);
 
-    let returned = client.update_yield_bps(&750i64);
+    let returned = client.update_yield_bps(&750i64, &client.get_admin_nonce());
     let stored = client.get_escrow();
 
     assert_eq!(returned, stored);
@@ -3944,7 +3948,7 @@ fn update_yield_bps_above_max_rejected() {
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_OOB_01", 500);
 
     assert_contract_error(
-        client.try_update_yield_bps(&10_001i64),
+        client.try_update_yield_bps(&10_001i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsOutOfRange,
     );
     // yield_bps must be unchanged after rejection
@@ -3958,7 +3962,7 @@ fn update_yield_bps_negative_rejected() {
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_OOB_02", 500);
 
     assert_contract_error(
-        client.try_update_yield_bps(&-1i64),
+        client.try_update_yield_bps(&-1i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsOutOfRange,
     );
     assert_eq!(client.get_escrow().yield_bps, 500i64);
@@ -3971,7 +3975,7 @@ fn update_yield_bps_very_large_value_rejected() {
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_OOB_03", 100);
 
     assert_contract_error(
-        client.try_update_yield_bps(&100_000i64),
+        client.try_update_yield_bps(&100_000i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsOutOfRange,
     );
 }
@@ -3985,7 +3989,7 @@ fn update_yield_bps_unchanged_rejected() {
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_SAME_01", 800);
 
     assert_contract_error(
-        client.try_update_yield_bps(&800i64),
+        client.try_update_yield_bps(&800i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsUnchanged,
     );
 }
@@ -4002,7 +4006,7 @@ fn update_yield_bps_non_admin_rejected() {
 
     // Remove all mock auths so the admin require_auth fails
     env.mock_auths(&[]);
-    client.update_yield_bps(&700i64);
+    client.update_yield_bps(&700i64, &client.get_admin_nonce());
 }
 
 // ── non-open state rejection ──────────────────────────────────────────────────
@@ -4019,7 +4023,7 @@ fn update_yield_bps_fails_when_funded() {
     assert_eq!(client.get_escrow().status, 1u32);
 
     assert_contract_error(
-        client.try_update_yield_bps(&900i64),
+        client.try_update_yield_bps(&900i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsUpdateNotOpen,
     );
 }
@@ -4038,7 +4042,7 @@ fn update_yield_bps_fails_when_partially_funded() {
     assert_eq!(escrow.funded_amount, 100i128);
 
     assert_contract_error(
-        client.try_update_yield_bps(&900i64),
+        client.try_update_yield_bps(&900i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsUpdateFunded,
     );
 }
@@ -4056,7 +4060,7 @@ fn update_yield_bps_fails_when_settled() {
     assert_eq!(client.get_escrow().status, 2u32);
 
     assert_contract_error(
-        client.try_update_yield_bps(&900i64),
+        client.try_update_yield_bps(&900i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsUpdateNotOpen,
     );
 }
@@ -4071,7 +4075,7 @@ fn update_yield_bps_fails_when_cancelled() {
     assert_eq!(client.get_escrow().status, 4u32);
 
     assert_contract_error(
-        client.try_update_yield_bps(&900i64),
+        client.try_update_yield_bps(&900i64, &client.get_admin_nonce()),
         EscrowError::YieldBpsUpdateNotOpen,
     );
 }
@@ -4090,7 +4094,7 @@ fn update_yield_bps_emits_event() {
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_EVT_01", 500);
     let contract_id = client.address.clone();
 
-    client.update_yield_bps(&900i64);
+    client.update_yield_bps(&900i64, &client.get_admin_nonce());
 
     let decoded: YieldBpsUpdatedEvent =
         decode_contract_event(&env, &contract_id, symbol_short!("yld_upd"));
@@ -4120,10 +4124,10 @@ fn update_yield_bps_event_carries_correct_old_value_on_second_update() {
     let contract_id = client.address.clone();
 
     // First update: 300 → 600
-    client.update_yield_bps(&600i64);
+    client.update_yield_bps(&600i64, &client.get_admin_nonce());
 
     // Second update: 600 → 1000 — old_yield_bps must be 600, not 300
-    client.update_yield_bps(&1_000i64);
+    client.update_yield_bps(&1_000i64, &client.get_admin_nonce());
 
     let decoded: YieldBpsUpdatedEvent =
         decode_contract_event(&env, &contract_id, symbol_short!("yld_upd"));
@@ -4146,7 +4150,7 @@ fn update_yield_bps_records_admin_auth() {
     let env = Env::default();
     let (client, admin) = setup_yield_bps_test(&env, "YLD_AUTH_02", 500);
 
-    client.update_yield_bps(&700i64);
+    client.update_yield_bps(&700i64, &client.get_admin_nonce());
 
     assert!(
         env.auths().iter().any(|(addr, _)| *addr == admin),
@@ -4163,7 +4167,7 @@ fn update_yield_bps_reflected_in_settlement_config() {
     let env = Env::default();
     let (client, _admin) = setup_yield_bps_test(&env, "YLD_CFG_01", 400);
 
-    client.update_yield_bps(&750i64);
+    client.update_yield_bps(&750i64, &client.get_admin_nonce());
 
     let config = client.get_settlement_config();
     assert_eq!(config.yield_bps, 750i64);

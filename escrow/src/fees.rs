@@ -10,7 +10,7 @@
 
 use soroban_sdk::Env;
 
-use crate::errors::EscrowError;
+use crate::EscrowError;
 
 /// Basis-point denominator (100% == 10_000 bps).
 pub(crate) const BPS_DENOMINATOR: i128 = 10_000;

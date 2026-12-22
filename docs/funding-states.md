@@ -81,7 +81,7 @@ Triggered when the escrow's recorded principal meets or exceeds the funding targ
 
 | Entrypoint | Auth | Guard | Notes |
 |------------|------|-------|-------|
-| `refund()` | investor | status == 4, legal hold inactive, contribution > 0 | Transfers investor contribution back, zeroes it (checks-effects-interactions). |
+| `refund()` | investor | status == 4, legal hold inactive, operational pause inactive (`Claims` family), no active dispute, contribution > 0 | Transfers investor contribution back, zeroes it (checks-effects-interactions). |
 
 `refund_batch()` follows the same entrypoint rules per entry, except that entries with **zero
 recorded contribution** are skipped silently (batch mode) instead of reverting the whole batch

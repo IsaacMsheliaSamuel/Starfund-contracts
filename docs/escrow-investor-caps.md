@@ -108,13 +108,13 @@ prevent replayed configuration updates. Emits `MinContributionFloorLowered`.
 
 Admin-only: raises an already-configured per-investor cap while the escrow is open. The new cap
 must be strictly greater than the current cap. Requires the current admin nonce to prevent replayed
-configuration updates. Emits `MaxPerInvestorCapRaised`.
+configuration updates. Emits `MaxPerInvestorCapRaised` (`pinv_hi`) for indexers.
 
 #### `lower_max_per_investor(env: Env, new_cap: i128) -> i128`
 
 Admin-only: lowers an already-configured per-investor cap while the escrow is open. The new cap
 must be positive and strictly less than the current cap. The lower cap applies to subsequent
-deposits; existing principal is not changed. Emits `MaxPerInvestorCapLowered`.
+deposits; existing principal is not changed. Emits `MaxPerInvestorCapLowered` (`pinv_lo`) for indexers.
 
 #### `lower_max_unique_investors(env: Env, new_cap: u32, expected_nonce: u32) -> u32`
 
@@ -125,7 +125,7 @@ Admin-only: reduces the configured cap while the escrow is **open** (status `0`)
 - Only permitted when a cap was configured at init.
 - `new_cap` must satisfy `unique_funder_count <= new_cap < old_cap`.
 - Rejects raising the cap or imposing a cap on an unlimited escrow.
-- Emits `MaxUniqueInvestorsCapLowered` (`inv_cap`) for indexers.
+- Emits `MaxUniqueInvestorsCapLowered` (`lower_cap`) for indexers.
 - Returns the stored cap after update (same as `get_max_unique_investors_cap()`).
 
 #### `raise_max_unique_investors(env: Env, new_cap: u32, expected_nonce: u32) -> u32`

@@ -152,7 +152,7 @@ fn test_raise_max_per_investor_rejects_when_cancelled() {
     let env = make_env();
     let (client, admin, _sme, _tok, _tre) = setup_open(&env);
     cancel(&client, &admin);
-    let result = client.try_raise_max_per_investor(&500i128);
+    let result = client.try_raise_max_per_investor(&500i128, &client.get_admin_nonce());
     assert_contract_error(result, EscrowError::EscrowNotOpenForFunding);
 }
 

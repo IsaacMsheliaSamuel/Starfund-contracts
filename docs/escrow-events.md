@@ -92,7 +92,7 @@ indexers can register `funding_token`, `treasury`, and optional `registry` witho
 Emitted when admin calls `lower_max_unique_investors` while the escrow is open.
 
 **Topics:**
-1. `inv_cap` (Symbol)
+1. `lower_cap` (Symbol)
 2. `invoice_id` (Symbol)
 
 **Data Payload:**
@@ -116,7 +116,7 @@ Emitted when an admin raises or lowers the cumulative per-investor contribution 
 escrow is open.
 
 **Topics:**
-1. `inv_cap` (Symbol)
+1. `pinv_hi` (raised) or `pinv_lo` (lowered) (Symbol)
 2. `invoice_id` (Symbol)
 
 **Data Payload:**

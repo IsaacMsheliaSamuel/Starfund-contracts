@@ -3061,4 +3061,195 @@ proptest! {
             "final UniqueFunderCount must equal count of investors with positive balances"
         );
     }
+
+    /// Differential property (#443): for arbitrary distinct-investor withdrawal vectors
+    /// mixing partial exits and full exits on tiered escrows, `unfund_batch` produces the
+    /// exact same contributions, funded amount, tier metadata, investor-index ordering,
+    /// token balances, and `EscrowUnfunded` event order as sequential `unfund` calls.
+    #[test]
+    fn prop_unfund_batch_matches_sequential_single_unfunds(
+        // Each tuple: (initial_deposit, tier_choice 0..3, withdrawal_mode: 0=none, 1=partial, 2=full, partial_frac 1..100)
+        specs in proptest::collection::vec(
+            (100i128..=50_000i128, 0u8..3u8, 0u8..3u8, 1i128..100i128),
+            2usize..=6usize,
+        ),
+    ) {
+        let lock_for_tier = |choice: u8| -> u64 {
+            match choice {
+                0 => 0,
+                1 => 600,
+                _ => 1_800,
+            }
+        };
+
+        let mut plan: Vec<(usize, i128)> = Vec::new();
+        for (slot, &(deposit, _, mode, frac)) in specs.iter().enumerate() {
+            match mode {
+                1 => {
+                    let amt = ((deposit * frac) / 100).clamp(1, deposit - 1);
+                    plan.push((slot, amt));
+                }
+                2 => plan.push((slot, deposit)),
+                _ => {}
+            }
+        }
+        // Guarantee at least one withdrawal entry for non-empty batch validation.
+        if plan.is_empty() {
+            plan.push((0, specs[0].0));
+        }
+
+        let init_fixture = |env: &Env| -> (Address, StarfundEscrowClient<'_>, StellarTestToken<'_>, Vec<Address>) {
+            let mut ledger_info = env.ledger().get();
+            ledger_info.timestamp = 1_000;
+            ledger_info.sequence_number = 100;
+            env.ledger().set(ledger_info);
+            env.mock_all_auths();
+
+            let (contract_id, client) = deploy_with_id(env);
+            let token = install_stellar_asset_token(env);
+            let admin = Address::generate(env);
+            let sme = Address::generate(env);
+            let treasury = Address::generate(env);
+            let tiers = SorobanVec::from_array(
+                env,
+                [
+                    YieldTier { min_lock_secs: 600, yield_bps: 900 },
+                    YieldTier { min_lock_secs: 1_800, yield_bps: 1_200 },
+                ],
+            );
+            client.init(
+                &admin,
+                &soroban_sdk::String::from_str(env, "UFPROP"),
+                &sme,
+                &10_000_000i128,
+                &800i64,
+                &0u64,
+                &token.id,
+                &None,
+                &treasury,
+                &Some(tiers),
+                &None,
+                &None,
+                &None,
+                &None,
+                &None,
+                &None,
+                &None,
+                &None::<i64>,
+                &None::<u32>,
+            );
+            let mut investors = Vec::with_capacity(specs.len());
+            for &(deposit, tier_choice, _, _) in &specs {
+                let inv = Address::generate(env);
+                token.stellar.mint(&inv, &deposit);
+                client.fund_with_commitment(&inv, &deposit, &lock_for_tier(tier_choice));
+                investors.push(inv);
+            }
+            (contract_id, client, token, investors)
+        };
+
+        let env_single = Env::default();
+        let (cid_s, client_s, tok_s, invs_s) = init_fixture(&env_single);
+        let _ = env_single.events().all();
+        let mut expected_single_events = Vec::new();
+        let mut running_s: i128 = specs.iter().map(|s| s.0).sum();
+        let mut escrow_s = client_s.get_escrow();
+        for &(slot, amt) in &plan {
+            let inv = &invs_s[slot];
+            let rem = client_s.get_contribution(inv) - amt;
+            running_s -= amt;
+            escrow_s = client_s.unfund(inv, &amt);
+            expected_single_events.push(EscrowUnfunded {
+                name: symbol_short!("unfund"),
+                investor: inv.clone(),
+                invoice_id: soroban_sdk::Symbol::new(&env_single, "UFPROP"),
+                amount: amt,
+                remaining_contribution: rem,
+                new_funded_amount: running_s,
+                timestamp: env_single.ledger().timestamp(),
+            });
+        }
+        let events_s: Vec<_> = env_single
+            .events()
+            .all()
+            .filter_by_contract(&cid_s)
+            .events()
+            .iter()
+            .cloned()
+            .collect();
+
+        let env_batch = Env::default();
+        let (cid_b, client_b, tok_b, invs_b) = init_fixture(&env_batch);
+        let _ = env_batch.events().all();
+        let mut entries = SorobanVec::new(&env_batch);
+        let mut expected_batch_events = Vec::new();
+        let mut running_b: i128 = specs.iter().map(|s| s.0).sum();
+        for &(slot, amt) in &plan {
+            let inv = &invs_b[slot];
+            let rem = client_b.get_contribution(inv) - amt;
+            running_b -= amt;
+            entries.push_back((inv.clone(), amt));
+            expected_batch_events.push(EscrowUnfunded {
+                name: symbol_short!("unfund"),
+                investor: inv.clone(),
+                invoice_id: soroban_sdk::Symbol::new(&env_batch, "UFPROP"),
+                amount: amt,
+                remaining_contribution: rem,
+                new_funded_amount: running_b,
+                timestamp: env_batch.ledger().timestamp(),
+            });
+        }
+        let escrow_b = client_b.unfund_batch(&entries);
+        let events_b: Vec<_> = env_batch
+            .events()
+            .all()
+            .filter_by_contract(&cid_b)
+            .events()
+            .iter()
+            .cloned()
+            .collect();
+
+        prop_assert_eq!(escrow_b.funded_amount, escrow_s.funded_amount);
+        prop_assert_eq!(escrow_b.status, escrow_s.status);
+        prop_assert_eq!(client_b.get_unique_funder_count(), client_s.get_unique_funder_count());
+        prop_assert_eq!(tok_b.token.balance(&cid_b), tok_s.token.balance(&cid_s));
+
+        for slot in 0..specs.len() {
+            prop_assert_eq!(
+                client_b.get_contribution(&invs_b[slot]),
+                client_s.get_contribution(&invs_s[slot])
+            );
+            prop_assert_eq!(
+                client_b.get_investor_yield_bps(&invs_b[slot]),
+                client_s.get_investor_yield_bps(&invs_s[slot])
+            );
+            prop_assert_eq!(
+                client_b.get_investor_claim_not_before(&invs_b[slot]),
+                client_s.get_investor_claim_not_before(&invs_s[slot])
+            );
+            prop_assert_eq!(
+                tok_b.token.balance(&invs_b[slot]),
+                tok_s.token.balance(&invs_s[slot])
+            );
+        }
+
+        let idx_s: Vec<usize> = client_s
+            .get_investors(&0, &50)
+            .iter()
+            .map(|a| invs_s.iter().position(|x| *x == a).unwrap())
+            .collect();
+        let idx_b: Vec<usize> = client_b
+            .get_investors(&0, &50)
+            .iter()
+            .map(|a| invs_b.iter().position(|x| *x == a).unwrap())
+            .collect();
+        prop_assert_eq!(idx_b, idx_s);
+
+        prop_assert_eq!(events_s.len(), plan.len());
+        prop_assert_eq!(events_b.len(), plan.len());
+        for i in 0..plan.len() {
+            prop_assert_eq!(&events_s[i], &expected_single_events[i].to_xdr(&env_single, &cid_s));
+            prop_assert_eq!(&events_b[i], &expected_batch_events[i].to_xdr(&env_batch, &cid_b));
+        }
+    }
 }

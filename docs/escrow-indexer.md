@@ -41,7 +41,9 @@ Contract event names (`symbol_short`) emitted by `escrow/src/lib.rs`:
 - `att_app` - attestation append-log updated
 - `al_ena` - allowlist mode enabled/disabled
 - `al_set` - investor allowlist membership set
-- `inv_cap` - max unique investors cap lowered (admin, open state only)
+- `lower_cap` - max unique investors cap lowered (admin, open state only)
+- `pinv_hi` - max per-investor cap raised (admin, open state only)
+- `pinv_lo` - max per-investor cap lowered (admin, open state only)
 
 See also: `docs/EVENT_SCHEMA.md`.
 

@@ -205,7 +205,7 @@ The following state-mutating entrypoints are **not** affected by the operational
 | `update_maturity_max_horizon` | `escrow.admin` | Configuration change |
 | `extend_funding_deadline` | `escrow.admin` | Configuration change |
 | `sweep_terminal_dust` | `treasury` | Only legal-hold-gated; runs in terminal states only |
-| `refund` / `refund_batch` | investor | Operational in cancelled state |
+| `refund` / `refund_batch` | investor | Blocked by operational pause (`Claims` family, `PausedBlocksRefund`) and legal hold (`LegalHoldBlocksRefund`) |
 | `cancel_funding` | `escrow.admin` | Operational for cancellation path |
 | `unfund` | investor | Operational while open |
 | `record_sme_collateral_commitment` | `escrow.sme_address` | Metadata-only (no token movement) |

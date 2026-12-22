@@ -50,6 +50,16 @@ that need to detect breaking changes should pin to the deployed contract
 version and reconcile against this document, using the
 `(ledger, txHash, eventIndex)` cursor described in `docs/escrow-indexer.md`.
 
+`EVENT_SCHEMA_VERSION` history:
+
+- `2`: `invoice_id` is now a `#[topic]` (topic index 2) in `CollateralRecordedEvt`,
+  `TreasuryDustSwept`, `PrimaryAttestationBound`, `AttestationDigestAppended`,
+  `AttestationDigestRevoked`, `AttestationDigestUnrevoked`, `AllowlistEnabledChanged`,
+  `InvestorAllowlistChanged`, and `AdminProposalCleanedUp`. Previously these carried
+  `invoice_id` in the data payload only. Indexers that decoded those events by data
+  field must read `invoice_id` from topic 2 and may now filter on it.
+- `1`: initial event topic/data layout.
+
 ## Event Catalog
 
 The current contract defines 22 event structs.
@@ -57,7 +67,7 @@ The current contract defines 22 event structs.
 | Rust event | `name` symbol | Entrypoint(s) |
 |---|---:|---|
 | `EscrowInitialized` | `escrow_ii` | `init` |
-| `MaxUniqueInvestorsCapLowered` | `inv_cap` | `lower_max_unique_investors` |
+| `MaxUniqueInvestorsCapLowered` | `lower_cap` | `lower_max_unique_investors` |
 | `EscrowFunded` | `funded` | `fund`, `fund_with_commitment` |
 | `FundingStateChanged` | `fund_chg` | `update_funding_target`, `partial_settle` |
 | `EscrowSettled` | `escrow_sd` | `settle` |
@@ -122,7 +132,7 @@ Topics:
 | Index | Field | Type | Value |
 |---:|---|---|---|
 | 0 | fixed event topic | `Symbol` | `max_unique_investors_cap_lowered` |
-| 1 | `name` | `Symbol` | `inv_cap` |
+| 1 | `name` | `Symbol` | `lower_cap` |
 | 2 | `invoice_id` | `Symbol` | Escrow invoice id |
 
 Data:

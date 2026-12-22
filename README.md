@@ -8,7 +8,7 @@ tokenized invoices until settlement.
 
 ## Prerequisites
 
-- Rust 1.85.1 (pinned in `rust-toolchain.toml`)
+- Rust 1.91.0 (pinned in `rust-toolchain.toml`)
 - `wasm32v1-none` target for WASM builds: `rustup target add wasm32v1-none`
 - Soroban / Stellar CLI (optional — for deployment and contract interaction)
 
@@ -468,3 +468,6 @@ MIT
 
 <!-- handsoff-issue-283 -->
 - #283: [Wave 10 #180] get_storage_limit Does Not Validate Key Presence Against Current Schema Version
+
+<!-- handsoff-issue-596 -->
+- #596: Add expected_nonce to RotatePayerRequest in the OpenAPI document

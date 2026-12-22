@@ -463,7 +463,7 @@ fn test_reinit_during_another_call_rejected() {
     // Touch a distinct config field (maturity-max-horizon) so the escrow is in
     // a non-fresh, initialized state; directly setting maturity to its current
     // value (0) would trip `MaturityUnchanged`.
-    client.update_maturity_max_horizon(&100u64);
+    client.update_maturity_max_horizon(&100u64, &client.get_admin_nonce());
     let escrow = client.get_escrow();
     let token = client.get_funding_token();
     let treasury = client.get_treasury();

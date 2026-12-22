@@ -1,72 +1,47 @@
-# Collateral Configuration View — `get_collateral_config()`
+# Collateral View Entrypoints
 
 ## Overview
 
-The `get_collateral_config()` entrypoint exposes a **read-only snapshot** of the collateral subsystem configuration. It returns a `CollateralConfig` struct containing the collateral ceiling and the current SME commitment, and is safe to call at any time — including before `init` — returning sensible defaults.
+The collateral subsystem exposes two read entrypoints for querying the SME's on-chain
+collateral pledge. Neither entrypoint requires auth or a particular escrow status.
 
 Source of truth: `escrow/src/lib.rs`.
 
 ---
 
-## Why a Config View?
+## Entrypoints
 
-Callers previously had to read two separate storage keys (`get_collateral_limit()` and `get_sme_collateral_commitment()`) and merge the results client-side. This is error-prone:
+### `get_sme_collateral_commitment`
 
-- A storage update between the two reads can produce an inconsistent snapshot.
-- Each call incurs separate ledger I/O.
+```rust
+pub fn get_sme_collateral_commitment(env: Env) -> Option<SmeCollateralCommitment>
+```
 
-`get_collateral_config()` reads both values in a single atomic call, returning a self-consistent struct.
+Returns the most recently recorded `SmeCollateralCommitment`, or `None` if no pledge
+has been recorded (or the last pledge was cleared with `clear_sme_collateral_commitment`).
+
+### `get_sme_collateral_commitments`
+
+```rust
+pub fn get_sme_collateral_commitments(env: Env) -> Vec<SmeCollateralCommitment>
+```
+
+Returns every commitment from the most recent write:
+
+- After a `batch_record_collateral` call, returns all items in that batch.
+- After a single `record_sme_collateral_commitment` call, returns a one-item vector.
+- When no commitment exists, returns an empty vector.
+
+Existing contract instances without batch storage fall back to returning the single
+stored commitment wrapped in a one-item vector.
 
 ---
 
-## Entrypoint Signature
-
-```rust
-pub fn get_collateral_config(env: Env) -> CollateralConfig
-```
-
-| Property | Value |
-|---|---|
-| Auth required | **None** — ungated read |
-| Escrow state required | **None** — valid before `init` |
-| Idempotent | Yes |
-| Emits event | No |
-
----
-
-## Return Type: `CollateralConfig`
+## `SmeCollateralCommitment`
 
 ```rust
 #[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CollateralConfig {
-    /// Maximum amount an SME may commit as collateral.
-    /// Defaults to `MAX_INVOICE_AMOUNT` before any admin override via `set_collateral_limit`.
-    pub collateral_limit: i128,
-
-    /// Current SME collateral commitment, if any.
-    /// `CollateralCommitmentSnapshot::None` before the first `record_sme_collateral_commitment`,
-    /// or after `clear_sme_collateral_commitment`.
-    pub sme_commitment: CollateralCommitmentSnapshot,
-}
-```
-
-### `CollateralCommitmentSnapshot`
-
-```rust
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CollateralCommitmentSnapshot {
-    None,
-    Some(SmeCollateralCommitment),
-}
-```
-
-### `SmeCollateralCommitment`
-
-```rust
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SmeCollateralCommitment {
     pub asset: Symbol,
     pub amount: i128,
@@ -74,126 +49,38 @@ pub struct SmeCollateralCommitment {
 }
 ```
 
----
-
-## Default Values
-
-| Field | Before `init` | After `init`, no mutations |
-|---|---|---|
-| `collateral_limit` | `MAX_INVOICE_AMOUNT` | `MAX_INVOICE_AMOUNT` |
-| `sme_commitment` | `CollateralCommitmentSnapshot::None` | `CollateralCommitmentSnapshot::None` |
-
-Calling `get_collateral_config()` before `init` does **not** panic or return an error. This allows dashboards and explorers to read the config at any time.
-
----
-
-## State Transitions That Affect the Config
-
-| Action | Effect on `CollateralConfig` |
+| Field | Meaning |
 |---|---|
-| Contract deployed (pre-`init`) | Both fields at defaults |
-| `init(...)` called | Fields remain at defaults unless overridden |
-| `set_collateral_limit(limit)` | `collateral_limit` updated; `sme_commitment` unchanged |
-| `record_sme_collateral_commitment(asset, amount)` | `sme_commitment` becomes `Some(...)` |
-| Subsequent `record_sme_collateral_commitment(...)` | `sme_commitment.Some.amount` updated (replace, not append) |
-| `clear_sme_collateral_commitment()` | `sme_commitment` reverts to `None` |
-
----
-
-## Relationship to Individual Getters
-
-`get_collateral_config()` is **always consistent** with the pair:
-
-```text
-config.collateral_limit  == get_collateral_limit()
-config.sme_commitment    == get_sme_collateral_commitment()  (lifted to CollateralCommitmentSnapshot)
-```
-
-For any single call, both sides are read from the same ledger snapshot. Use the composite view in preference to the individual getters when you need both values together.
-
----
-
-## Integration Examples
-
-### JavaScript / TypeScript
-
-```typescript
-const config = await escrow.getCollateralConfig();
-
-console.log("Collateral ceiling:", config.collateralLimit.toString());
-
-switch (config.smeCommitment.tag) {
-  case "Some":
-    const { asset, amount, recordedAt } = config.smeCommitment.values[0];
-    console.log(`Commitment: ${asset} × ${amount} (recorded at ledger ts ${recordedAt})`);
-    break;
-  case "None":
-    console.log("No active commitment.");
-    break;
-}
-```
-
-### Python (stellar-sdk)
-
-```python
-config = escrow.get_collateral_config()
-
-print(f"Limit: {config.collateral_limit}")
-
-if config.sme_commitment["tag"] == "Some":
-    c = config.sme_commitment["values"][0]
-    print(f"Commitment: {c['asset']} × {c['amount']} at t={c['recorded_at']}")
-else:
-    print("No commitment.")
-```
-
-### Rust test helper
-
-```rust
-fn assert_no_commitment(client: &StarfundEscrowClient<'_>) {
-    let cfg = client.get_collateral_config();
-    assert_eq!(cfg.sme_commitment, CollateralCommitmentSnapshot::None);
-}
-
-fn assert_commitment_amount(client: &StarfundEscrowClient<'_>, expected: i128) {
-    let cfg = client.get_collateral_config();
-    match cfg.sme_commitment {
-        CollateralCommitmentSnapshot::Some(c) => assert_eq!(c.amount, expected),
-        CollateralCommitmentSnapshot::None => panic!("no commitment"),
-    }
-}
-```
+| `asset` | Symbol identifying the collateral asset |
+| `amount` | Committed amount in the asset's base units |
+| `recorded_at` | Ledger timestamp when the commitment was recorded |
 
 ---
 
 ## Authorization and State Rules
 
-`get_collateral_config()` is **fully ungated**:
+Both getters are **fully ungated**:
 
-- Requires no signer.
-- Can be called in any escrow status (open, funded, settled, withdrawn, cancelled).
-- Is not gated by legal hold or operational pause.
-- Works identically before and after `init`.
+- Require no signer.
+- Valid in any escrow status (pre-`init`, open, funded, settled, withdrawn, cancelled).
+- Not blocked by legal hold or operational pause.
 
 ---
 
-## Covered by Tests
+## Mutating Entrypoints
 
-| Scenario | File |
+| Entrypoint | Effect |
 |---|---|
-| Defaults before `init` | `escrow/src/tests/collateral_config_view.rs` |
-| Defaults after `init` | `escrow/src/tests/collateral_config_view.rs` |
-| Consistency with individual getters | `escrow/src/tests/collateral_config_view.rs` |
-| Boundary — `i128::MAX` limit | `escrow/src/tests/collateral_config_view.rs` |
-| `Some`/`None` transitions | `escrow/src/tests/collateral_struct_ret.rs` |
-| Multiple limit updates | `escrow/src/tests/collateral_boundary_tests.rs` |
+| `record_sme_collateral_commitment(asset, amount)` | Records or replaces a single commitment |
+| `batch_record_collateral(entries)` | Records a batch; replaces any prior pledge |
+| `clear_sme_collateral_commitment()` | Removes the stored pledge (requires SME auth) |
 
 ---
 
 ## See Also
 
 - [`docs/collateral-auth.md`](collateral-auth.md) — authorization rules for mutating entrypoints
-- [`docs/collateral-errors.md`](collateral-errors.md) — typed error codes for collateral operations
-- [`docs/collateral-struct-return.md`](collateral-struct-return.md) — named struct return rationale
+- [`docs/collateral-errors.md`](collateral-errors.md) — typed error codes
+- [`docs/collateral-invariants.md`](collateral-invariants.md) — collateral invariants
 - [`docs/escrow-read-api.md`](escrow-read-api.md) — full read entrypoint inventory
 - [`docs/escrow-sme-collateral.md`](escrow-sme-collateral.md) — collateral functional model

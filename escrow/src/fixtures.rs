@@ -10,7 +10,22 @@
 
 #![cfg(any(test, feature = "testutils"))]
 
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, String};
+#[cfg(not(test))]
+extern crate std;
+
+use soroban_sdk::{
+    contract, contractimpl, contracttype,
+    testutils::Address as _,
+    token::{StellarAssetClient, TokenClient},
+    Address, Env, String,
+};
+
+/// Default balance used by test-harness mock token fixtures (100 trillion stroops,
+/// i.e. 10,000,000 XLM at 7 decimal places).
+///
+/// Large-principal tests that fund above this ceiling should provision balances
+/// via a real Stellar asset token (see [`install_stellar_asset_token`]).
+pub const MOCK_TOKEN_DEFAULT_BALANCE: i128 = 100_000_000_000_000i128;
 
 /// Minimal native token fixture used by tests.
 ///
@@ -56,7 +71,9 @@ impl DefaultMockToken {
     /// Deterministic failure fixture for tests that need an outgoing token call to be rejected
     /// and later restored. The default is `false`, so existing tests are unaffected.
     pub fn set_fail_outgoing(env: Env, from: Address, fail: bool) {
-        env.storage().persistent().set(&DataKey::FailOutgoing(from), &fail);
+        env.storage()
+            .persistent()
+            .set(&DataKey::FailOutgoing(from), &fail);
     }
 
     /// Transfer `amount` from `from` to `to`.
@@ -126,11 +143,109 @@ impl DefaultMockToken {
 /// Reusable helper so native tests do not need to duplicate registration
 /// scaffolding.
 pub fn register_default_mock_token(env: &Env) -> Address {
-    env.register_contract(None, DefaultMockToken)
+    env.register(DefaultMockToken, ())
+}
+
+/// Handle representing a registered [`DefaultMockToken`] test contract.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MockTokenRegistration {
+    /// Contract address of the registered [`DefaultMockToken`].
+    pub address: Address,
+}
+
+impl MockTokenRegistration {
+    /// Register a new [`DefaultMockToken`] in `env` and return its registration handle.
+    pub fn register(env: &Env) -> Self {
+        Self {
+            address: register_default_mock_token(env),
+        }
+    }
+
+    /// Register [`DefaultMockToken`] at a specific `address` in `env`.
+    pub fn register_at(env: &Env, address: &Address) -> Self {
+        env.register_at(address, DefaultMockToken, ());
+        Self {
+            address: address.clone(),
+        }
+    }
+
+    /// Build a [`DefaultMockTokenClient`] bound to this registration.
+    pub fn client<'a>(&self, env: &'a Env) -> DefaultMockTokenClient<'a> {
+        DefaultMockTokenClient::new(env, &self.address)
+    }
+
+    /// Build a standard SEP-41 [`TokenClient`] bound to this registration.
+    pub fn token_client<'a>(&self, env: &'a Env) -> TokenClient<'a> {
+        TokenClient::new(env, &self.address)
+    }
+}
+
+/// Register [`DefaultMockToken`] at `token_addr` if no token contract is
+/// currently registered at that address.
+pub fn register_mock_token_if_needed(env: &Env, token_addr: &Address) {
+    use std::panic::AssertUnwindSafe;
+    let env_clone = env.clone();
+    let token_clone = token_addr.clone();
+    let result = std::panic::catch_unwind(AssertUnwindSafe(move || {
+        let client = TokenClient::new(&env_clone, &token_clone);
+        let _ = client.balance(&token_clone);
+    }));
+    if result.is_err() {
+        env.register_at(token_addr, DefaultMockToken, ());
+    }
+}
+
+/// Wrapper around a Stellar Asset Contract (SAC) registered in a test [`Env`].
+pub struct StellarTestToken<'a> {
+    /// Contract address of the registered Stellar Asset Contract.
+    pub id: Address,
+    /// Standard SEP-41 token client for balance queries and transfers.
+    pub token: TokenClient<'a>,
+    /// Stellar Asset admin client for minting/clawback in tests.
+    pub stellar: StellarAssetClient<'a>,
+}
+
+/// Register a fresh Stellar Asset Contract (SAC) in `env` and return a
+/// [`StellarTestToken`] bundle with its address and clients.
+pub fn install_stellar_asset_token<'a>(env: &'a Env) -> StellarTestToken<'a> {
+    let sac = env.register_stellar_asset_contract_v2(Address::generate(env));
+    let id = sac.address();
+    StellarTestToken {
+        id: id.clone(),
+        token: TokenClient::new(env, &id),
+        stellar: StellarAssetClient::new(env, &id),
+    }
 }
 
 /// Register a [`DefaultMockToken`], initialize it, and return a client along
 /// with its address.
+pub fn deploy_default_mock_token(
+    env: &Env,
+    name: String,
+    symbol: String,
+) -> (Address, DefaultMockTokenClient<'_>) {
+    let address = register_default_mock_token(env);
+    let client = DefaultMockTokenClient::new(env, &address);
+    client.initialize(&name, &symbol);
+    (address, client)
+}
+
+/// Register a [`DefaultMockToken`] and mint `amount` to `to`.
+pub fn register_and_mint(env: &Env, to: &Address, amount: i128) -> Address {
+    let address = register_default_mock_token(env);
+    let client = DefaultMockTokenClient::new(env, &address);
+    client.mint(to, &amount);
+    address
+}
+/// Default balance reported for addresses never seen by this mock token.
+pub const MOCK_TOKEN_DEFAULT_BALANCE: i128 = 100_000_000_000_000i128;
+
+/// Register a [`DefaultMockToken`] in `env` and return its address.
+pub fn register_default_mock_token(env: &Env) -> Address {
+    env.register_contract(None, DefaultMockToken)
+}
+
+/// Register a [`DefaultMockToken`], initialize it, and return a client with its address.
 pub fn deploy_default_mock_token(
     env: &Env,
     name: String,

@@ -3,7 +3,7 @@
 //!
 //! Holds investor funds for an invoice until settlement.
 //! - SME receives stablecoin when funding target is met ([`StarfundEscrow::withdraw`])
-//! - SME records optional **collateral commitments** ([`StarfundEscrow::record_sme_collateral_commitment`]) --
+//! - SME records optional **collateral commitments** ([`StarfundEscrow::record_sme_collateral_commitment`]) ΓÇö
 //!   these are **ledger records only**; they do **not** move tokens, freeze balances,
 //!   reserve assets, or create an enforceable on-chain claim.
 //! - [`StarfundEscrow::settle`] finalizes the escrow after maturity (when configured).
@@ -13,7 +13,7 @@
 //! The constant [`SCHEMA_VERSION`] is written to [`DataKey::Version`] by [`StarfundEscrow::init`]
 //! and is the canonical source of truth for upgrade decisions. **Current value: 6.**
 //!
-//! [`StarfundEscrow::migrate`] **fails with typed errors in all current execution paths** -- no
+//! [`StarfundEscrow::migrate`] **fails with typed errors in all current execution paths** ΓÇö no
 //! silent migration work is promised or performed. Operators must extend `migrate` before calling
 //! it, or redeploy when stored struct layout changes. See `docs/OPERATOR_RUNBOOK.md` for the full
 //! decision tree.
@@ -58,14 +58,14 @@
 //! ## Authorization guard ordering
 //!
 //! Every state-mutating entrypoint follows a canonical sequence (see
-//! `docs/escrow-security-checklist.md` section 6 and [ADR-002](docs/adr/ADR-002-auth-boundaries.md)):
+//! `docs/escrow-security-checklist.md` ┬º6 and [ADR-002](docs/adr/ADR-002-auth-boundaries.md)):
 //!
 //! 1. **Read-only** preconditions (legal hold, status checks, input validation).
 //! 2. **`Address::require_auth()`** for the bound role ([Stellar authorization](https://developers.stellar.org/docs/build/guides/auth/contract-authorization)).
 //! 3. **Storage writes** and **SEP-41 transfers** (via [`external_calls`]).
 //!
 //! Invariant: no instance/persistent storage mutation and no token transfer occurs until
-//! step 2 succeeds. Reading [`DataKey::Escrow`] before `require_auth` is intentional -- it is
+//! step 2 succeeds. Reading [`DataKey::Escrow`] before `require_auth` is intentional ΓÇö it is
 //! read-only and does not weaken the auth boundary.
 //!
 //! ## Invoice identifier (`invoice_id`)
@@ -79,40 +79,9 @@
 //!
 //! Each escrow instance binds exactly one **funding token** contract ([`DataKey::FundingToken`])
 //! at [`StarfundEscrow::init`]; it cannot be changed after deploy. An optional **registry**
-//! ([`DataKey::RegistryRef`]) is a read-only discoverability hint only -- it is **not** an authority
+//! ([`DataKey::RegistryRef`]) is a read-only discoverability hint only ΓÇö it is **not** an authority
 //! for this contract and must not be used on-chain as proof of registry state without calling the
 //! registry yourself.
-//!
-//! ### Funding token decimal metadata failures at `init`
-//!
-//! [`StarfundEscrow::init`] reads the funding token's SEP-41 `decimals()` metadata to pin the
-//! token's decimal scale. That read is a live cross-contract call, so a token that does not
-//! implement the SEP-41 metadata ABI can fail in several ways:
-//!
-//! - **Missing `decimals`** ΓÇö the token has no `decimals` entrypoint (host reports a missing
-//!   function / unknown method).
-//! - **Wrong return type** ΓÇö `decimals` exists but does not return a `u32` (ABI mismatch).
-//! - **Contract error** ΓÇö the token traps or returns a contract error from `decimals`.
-//!
-//! **Public failure behavior:** in every case the `init` invocation fails (traps) and **no
-//! escrow state is persisted** ΓÇö [`DataKey::Escrow`], [`DataKey::Version`], the funding token,
-//! and all other init-written keys remain unset, and no lifecycle event is emitted. The failure
-//! surfaces as the host's cross-contract-call error (missing entrypoint / conversion failure /
-//! token error), **not** as a guaranteed [`EscrowError`] code: this contract does not wrap the
-//! metadata read in a typed error, so integrators must not branch on an invented code. Callers
-//! should treat any `init` failure as "not initialized" and retry with a SEP-41-compliant token.
-//! See `decimal_scale_tests` for the registered fixtures covering each failure mode.
-//!
-//! ## Investor index ceiling (supported configuration)
-//!
-//! [`DataKey::InvestorIndex`] is a single instance-storage `Vec<Address>`. [`StarfundEscrow::init`]
-//! rejects a configured `max_unique_investors` above [`SUPPORTED_MAX_UNIQUE_INVESTORS`] with
-//! [`EscrowError::MaxUniqueInvestorsExceedsSupported`] before persisting anything; the
-//! unconditional [`MAX_UNIQUE_INVESTORS`] hard cap still bounds funding for every escrow. Escrows
-//! initialized before this check may hold a larger stored cap: they are not migrated, remain
-//! readable, and may fail on the first index append that exceeds instance-storage limits ΓÇö treat
-//! that as the effective ceiling and redeploy. A paged `InvestorIndex` (like the allowlist pages)
-//! is required to support a higher ceiling.
 //!
 //! ## Terminal dust sweep
 //!
@@ -122,7 +91,7 @@
 //! It cannot run during a legal hold. Transfers go through [`crate::external_calls`] so **pre/post
 //! token balances** must match the requested amount (standard SEP-41 behavior); fee-on-transfer or
 //! malicious tokens are **explicitly out of scope** and fail with typed errors at the balance-check
-//! boundary. This is meant for rounding residue / stray transfers, not for settling live liabilities --
+//! boundary. This is meant for rounding residue / stray transfers, not for settling live liabilities ΓÇö
 //! integrations that custody principal on-chain must keep token balances reconciled with
 //! `funded_amount` so treasury sweeps cannot pull user funds.
 //!
@@ -132,7 +101,7 @@
 //! [`Env::ledger`] timestamps only (no wall-clock oracle). Maturity, per-investor **claim locks**
 //! from [`StarfundEscrow::fund_with_commitment`], and [`FundingCloseSnapshot`] metadata must be
 //! interpreted as **validator-observed ledger time**, including possible skew between simulated and
-//! live networks--integrators should treat boundaries as `>=` / `<` tests on integer seconds.
+//! live networksΓÇöintegrators should treat boundaries as `>=` / `<` tests on integer seconds.
 //!
 //! ## Optional tiered yield (immutable table at init)
 //!
@@ -144,21 +113,9 @@
 //!
 //! ## Funding-close snapshot (pro-rata)
 //!
-//! [`DataKey::FundingCloseSnapshot`] is written by **exactly four** production paths. Every writer
-//! records the same shape (total principal including over-funding past target, the target in force
-//! at close, and ledger timestamp/sequence) and the snapshot is **immutable** once written:
-//!
-//! | Writer | Trigger | Recorded `target` | Recorded `total_principal` |
-//! |--------|---------|-------------------|----------------------------|
-//! | [`StarfundEscrow::fund`] | deposit crosses the target (status `0` ΓåÆ `1`) | current `funding_target` | `funded_amount` after the deposit |
-//! | [`StarfundEscrow::fund_with_commitment`] | first deposit crosses the target | current `funding_target` | `funded_amount` after the deposit |
-//! | [`StarfundEscrow::partial_settle`] | admin closes funding early (status `0` ΓåÆ `1`) | current `funding_target` | `funded_amount` at close (must be `> 0`) |
-//! | [`StarfundEscrow::update_funding_target`] | admin lowers the target to or below `funded_amount` | the **new** (lowered) target | `funded_amount` at close |
-//!
-//! The first two are **deposit closes** (a threshold-crossing deposit); the last two are
-//! **administrative closes** that produce a snapshot without any new deposit. Auditors must not
-//! assume a snapshot implies a deposit event. See `docs/escrow-snapshot.md` for the lifecycle and
-//! `docs/escrow-pro-rata.md` for the authoritative pro-rata payout math and rounding rules.
+//! When status first becomes **funded**, [`DataKey::FundingCloseSnapshot`] stores total principal
+//! (including over-funding past target), the target, and ledger timestamp/sequence. **Immutable** once
+//! written; see `docs/escrow-pro-rata.md` for the authoritative pro-rata payout math and rounding rules.
 //! Off-chain share for an investor is `get_contribution(addr) / snapshot.total_principal`.
 //!
 //! ## Immutable protocol fee (SME disbursement split)
@@ -180,12 +137,12 @@
 //! goes to the SME and no treasury transfer occurs.
 //!
 //! **Interaction with on-chain disbursement:** the fee is only realized when principal is
-//! custodied on-chain and the SME calls [`StarfundEscrow::withdraw`] -- this feature depends on
+//! custodied on-chain and the SME calls [`StarfundEscrow::withdraw`] ΓÇö this feature depends on
 //! the on-chain disbursement path. It does **not** apply to off-chain settlement
 //! ([`StarfundEscrow::settle`]), investor refunds ([`StarfundEscrow::refund`]), or investor
 //! claims ([`StarfundEscrow::claim_investor_payout`]). The treasury here is the same immutable
 //! address used by [`StarfundEscrow::sweep_terminal_dust`]; the fee transfer reuses the same
-//! SEP-41 balance-delta-checked path in [`external_calls`].
+//! SEP-41 balance-deltaΓÇôchecked path in [`external_calls`].
 
 #![allow(clippy::too_many_arguments)]
 
@@ -194,32 +151,36 @@ extern crate std;
 
 use core::{clone::Clone, default::Default};
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error,
+    contract, contractevent, contractimpl, contracttype, panic_with_error,
     symbol_short, token::TokenClient, Address, BytesN, Env, String, Symbol, Vec,
 };
 
 pub mod external_calls;
 mod attestation;
 mod callback;
+mod events;
 mod fees;
 mod keys;
+mod errors;
+mod types;
+
+pub use errors::{CloseError, EscrowError, FeeScheduleError};
+pub use types::DataKey;
+
+pub use events::*;
 
 #[cfg(any(test, feature = "testutils"))]
 mod fixtures;
-
 #[cfg(any(test, feature = "testutils"))]
-pub use fixtures::{DefaultMockToken, MOCK_TOKEN_DEFAULT_BALANCE};
+pub use fixtures::{
+    register_mock_token_if_needed, DefaultMockToken, DefaultMockTokenClient,
+    MOCK_TOKEN_DEFAULT_BALANCE, deploy_default_mock_token, register_and_mint,
+    register_default_mock_token,
+};
 
 /// Compatibility defaults for older allowlist-limit tests and admin helpers.
 pub const DEFAULT_ALLOWLIST_LIMIT: u32 = 100;
 pub const MIN_ALLOWLIST_LIMIT: u32 = 1;
-pub const MAX_ALLOWLIST_LIMIT: u32 = 1_000;
-
-/// Default maximum number of investors allowed on the allowlist before a new add is rejected.
-pub const DEFAULT_ALLOWLIST_LIMIT: u32 = 50;
-/// Minimum acceptable allowlist capacity.
-pub const MIN_ALLOWLIST_LIMIT: u32 = 1;
-/// Hard ceiling for allowlist capacity updates.
 pub const MAX_ALLOWLIST_LIMIT: u32 = 1_000;
 
 /// Current storage schema version written to [`DataKey::Version`] by [`StarfundEscrow::init`].
@@ -229,11 +190,11 @@ pub const MAX_ALLOWLIST_LIMIT: u32 = 1_000;
 /// | Version | Summary | Upgrade path |
 /// |---------|---------|-------------|
 /// | 1 | Initial schema (`InvoiceEscrow` v1, basic fund / settle) | N/A |
-/// | 2 | Added `InvestorEffectiveYield`, `InvestorClaimNotBefore` | Additive keys -- no `migrate` call required |
-/// | 3 | Added `FundingCloseSnapshot`, `MinContributionFloor`, `MaxUniqueInvestorsCap`, `UniqueFunderCount` | Additive keys -- old instances return defaults |
-/// | 4 | Added `PrimaryAttestationHash`, `AttestationAppendLog` | Additive keys -- no `migrate` call required |
+/// | 2 | Added `InvestorEffectiveYield`, `InvestorClaimNotBefore` | Additive keys ΓÇö no `migrate` call required |
+/// | 3 | Added `FundingCloseSnapshot`, `MinContributionFloor`, `MaxUniqueInvestorsCap`, `UniqueFunderCount` | Additive keys ΓÇö old instances return defaults |
+/// | 4 | Added `PrimaryAttestationHash`, `AttestationAppendLog` | Additive keys ΓÇö no `migrate` call required |
 /// | 5 | Added `YieldTierTable`, `RegistryRef`, `Treasury`; `fund_with_commitment` | **Redeploy required** if `InvoiceEscrow` XDR changed |
-/// | 6 | Per-investor keys moved to **persistent** storage (see ADR-007) | **Redeploy required** -- no `migrate` path (addresses not enumerable) |
+/// | 6 | Per-investor keys moved to **persistent** storage (see ADR-007) | **Redeploy required** ΓÇö no `migrate` path (addresses not enumerable) |
 ///
 /// See `docs/OPERATOR_RUNBOOK.md` for the full redeploy-vs-upgrade decision tree.
 pub const SCHEMA_VERSION: u32 = 6;
@@ -249,14 +210,11 @@ pub const SCHEMA_VERSION: u32 = 6;
 /// Bump this constant when a lifecycle event topic or required payload field
 /// changes in a way that is not backward compatible. Do not bump it for
 /// additive fields that keep old fields stable.
-pub const EVENT_SCHEMA_VERSION: u32 = 1;
+pub const EVENT_SCHEMA_VERSION: u32 = 2;
 
 /// Upper bound on [`StarfundEscrow::append_attestation_digest`] entries to keep storage bounded.
 /// Revocation via [`StarfundEscrow::revoke_attestation_digest`] does not consume a slot.
 pub const MAX_ATTESTATION_APPEND_ENTRIES: u32 = 32;
-
-/// Maximum number of attestation digests appended in one batch call.
-pub const MAX_ATTESTATION_APPEND_BATCH: u32 = 32;
 
 /// Maximum number of indices that can be revoked in a single batch call.
 pub const MAX_ATTESTATION_REVOKE_BATCH: u32 = 32;
@@ -276,10 +234,9 @@ pub const MAX_BUMP_TTL_BATCH: u32 = 32;
 #[contracterror]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CloseError {
+    NotInitialized = 7,
     /// The caller is not the configured admin.
     NotAuthorized = 500,
-    /// The escrow was not initialized.
-    NotInitialized = 501,
     /// The escrow has already been closed.
     AlreadyClosed = 502,
     /// The escrow still holds a token balance.
@@ -304,15 +261,6 @@ pub struct CloseFinalizedEvt {
     #[topic]
     pub name: Symbol,
     pub metadata: CloseMetadata,
-}
-
-/// Event emitted when an active dispute is resolved.
-#[contractevent]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DisputeClosedEvt {
-    #[topic]
-    pub name: Symbol,
-    pub record: DisputeRecord,
 }
 
 /// Storage key that marks the escrow as closed (one-shot flag).
@@ -389,27 +337,22 @@ impl StarfundEscrow {
             .get(&Symbol::new(&env, CLOSE_METADATA_KEY))
     }
 
-    /// Opens or resolves a dispute through the canonical dispute lifecycle.
+    /// Toggles the dispute active flag. Bumps TTL by the disputed threshold.
     pub fn set_dispute_active(env: Env, active: bool) {
-        let escrow: InvoiceEscrow = env
-            .storage()
-            .instance()
-            .get(&DataKey::Escrow)
+        let mut escrow: InvoiceEscrow = env.storage().instance().get(&DataKey::Escrow)
             .unwrap_or_else(|| panic_with_error!(&env, CloseError::NotInitialized));
         escrow.admin.require_auth();
-        if active {
-            Self::open_dispute(env, escrow.admin);
-        } else {
-            Self::close_dispute(env, escrow.admin, true);
-        }
+        escrow.dispute_active = active;
+        env.storage().instance().set(&DataKey::Escrow, &escrow);
+        env.storage()
+            .instance()
+            .set(&DataKey::DisputeActive, &active);
+        extend_ttl_for_activity(&env, &escrow, None);
     }
 }
 
 /// Default maximum maturity horizon in seconds (~5 years) when no explicit horizon is configured.
 pub const DEFAULT_MATURITY_MAX_HORIZON_SECS: u64 = 157_680_000; // ~5 years (365.25 * 24 * 3600 * 5)
-
-/// Minimum interval between a funding deadline and a non-zero maturity timestamp (30 days).
-pub const MIN_MATURITY_AFTER_FUNDING_DEADLINE_SECS: u64 = 2_592_000;
 
 // ---------------------------------------------------------------------------
 // Bounded fee schedule
@@ -455,7 +398,6 @@ pub enum FeeScheduleError {
     InvalidActivationLedger = 2,
     PendingScheduleExists = 3,
     NotInitialized = 4,
-    EscrowNotOpen = 5,
 }
 
 // ---------------------------------------------------------------------------
@@ -497,6 +439,9 @@ pub const MAX_REFUND_BATCH: u32 = 50;
 /// Upper bound on [`StarfundEscrow::unfund_batch`] entries to keep storage/CPU bounded.
 pub const MAX_UNFUND_BATCH: u32 = 50;
 
+/// Upper bound on [`StarfundEscrow::set_investors_allowlisted`] batch size.
+pub const MAX_INVESTOR_ALLOWLIST_BATCH: u32 = 32;
+
 /// Upper bound on [`StarfundEscrow::get_contributions`] / investor read batch size.
 pub const MAX_INVESTOR_READ_BATCH: u32 = 50;
 
@@ -529,34 +474,6 @@ pub const ALLOWLIST_PAGE_SIZE: u32 = 50;
 /// finite, documented bound that keeps the worst-case `InvestorIndex` deserialize under the
 /// default host budget.
 pub const MAX_UNIQUE_INVESTORS: u32 = 10_000;
-
-/// Supported ceiling for a **configured** `max_unique_investors` value at
-/// [`StarfundEscrow::init`] (issue #421).
-///
-/// [`DataKey::InvestorIndex`] is a single **instance**-storage `Vec<Address>`, so every
-/// distinct investor appended to it grows one instance ledger entry. Instance storage is
-/// bounded by the host's per-entry size limit, which is reached well before
-/// [`MAX_UNIQUE_INVESTORS`] distinct addresses are recorded. Measurements in
-/// `release_budget_tests` (growing distinct investors under realistic ledger limits) show
-/// the first failure occurs when the serialized index approaches the instance-entry size
-/// ceiling; [`SUPPORTED_MAX_UNIQUE_INVESTORS`] is set with a safety margin below that point.
-///
-/// `init` rejects a configured `max_unique_investors` above this value with
-/// [`EscrowError::MaxUniqueInvestorsExceedsSupported`] **before any state is persisted**.
-/// The unconditional [`MAX_UNIQUE_INVESTORS`] hard cap in `fund_impl` is unchanged, so
-/// existing escrows below the supported ceiling keep byte-for-byte behavior.
-///
-/// # Legacy handling
-///
-/// Escrows initialized before this check existed may have a stored cap above
-/// [`SUPPORTED_MAX_UNIQUE_INVESTORS`]. They are **not** migrated or rejected retroactively:
-/// reads keep returning the stored cap, and funding continues to be bounded by
-/// [`MAX_UNIQUE_INVESTORS`]. Such instances may hit the instance-storage limit while
-/// appending to [`DataKey::InvestorIndex`]; operators should treat the first append failure
-/// as the effective ceiling and redeploy with a supported cap. A paged representation of
-/// `InvestorIndex` (mirroring [`ALLOWLIST_PAGE_SIZE`] paging) is the forward path if a
-/// higher supported ceiling is required.
-pub const SUPPORTED_MAX_UNIQUE_INVESTORS: u32 = 1_000;
 
 /// Documented worst-case **release-path** resource ceilings (issue #1229).
 ///
@@ -594,37 +511,31 @@ pub const MAX_DUST_SWEEP_AMOUNT: i128 = 100_000_000;
 /// Maximum UTF-8 byte length for the invoice `String` at init (matches Soroban [`Symbol`] max).
 pub const MAX_INVOICE_ID_STRING_LEN: u32 = 32;
 
-/// Maximum UTF-8 byte length for the reason string in [`StarfundEscrow::recover_admin`].
-/// Prevents storage rent griefing via unbounded reason strings in [`AdminRecoveredEvent`].
-pub const MAX_RECOVER_ADMIN_REASON_LEN: u32 = 256;
-
 /// Default validity window for [`StarfundEscrow::propose_admin`] when no explicit window is supplied.
 ///
 /// After `ledger.timestamp() + DEFAULT_ADMIN_PROPOSAL_VALIDITY_SECS`, [`StarfundEscrow::accept_admin`]
 /// rejects the stale proposal with [`EscrowError::AdminProposalExpired`].
 pub const DEFAULT_ADMIN_PROPOSAL_VALIDITY_SECS: u64 = 604_800; // 7 days
 
-/// Maximum validity window allowed for [`StarfundEscrow::propose_admin`].
-///
-/// A custom `validity_window_secs` exceeding this cap is rejected with
-/// [`EscrowError::AdminProposalValidityTooLong`]. The 30-day ceiling ensures
-/// [`StarfundEscrow::recover_admin`] becomes executable within an operational
-/// timeframe and prevents indefinite deadlock if the nominated successor loses
-/// their key.
-pub const MAX_ADMIN_PROPOSAL_VALIDITY_SECS: u64 = 2_592_000; // 30 days
-
-/// Minimum validity window allowed for [`StarfundEscrow::propose_admin`].
-///
-/// A custom `validity_window_secs` below this floor is rejected with
-/// [`EscrowError::AdminProposalValidityTooShort`]. The 1-hour floor prevents
-/// proposals that expire before the pending admin can realistically act.
-pub const MIN_ADMIN_PROPOSAL_VALIDITY_SECS: u64 = 3_600; // 1 hour
-
 /// Default validity window for [`StarfundEscrow::propose_payer_recovery`] when no explicit window is supplied.
 ///
 /// After `ledger.timestamp() + DEFAULT_PAYER_PROPOSAL_VALIDITY_SECS`, [`StarfundEscrow::accept_payer_recovery`]
 /// rejects the stale proposal with [`EscrowError::PayerProposalExpired`].
 pub const DEFAULT_PAYER_PROPOSAL_VALIDITY_SECS: u64 = 259_200; // 3 days
+
+/// Maximum validity window allowed for [`StarfundEscrow::propose_payer_recovery`].
+///
+/// A custom `validity_window_secs` exceeding this cap is rejected with
+/// [`EscrowError::PayerProposalValidityTooLong`]. Without a ceiling, a forgotten proposal
+/// could remain acceptable indefinitely.
+pub const MAX_PAYER_PROPOSAL_VALIDITY_SECS: u64 = 2_592_000; // 30 days
+
+/// Minimum validity window allowed for [`StarfundEscrow::propose_payer_recovery`].
+///
+/// A custom `validity_window_secs` below this floor is rejected with
+/// [`EscrowError::PayerProposalValidityTooShort`]. The 1-hour floor prevents proposals
+/// that expire before the pending payer can realistically act.
+pub const MIN_PAYER_PROPOSAL_VALIDITY_SECS: u64 = 3_600; // 1 hour
 
 /// Minimum instance storage TTL extension horizon for time-sensitive escrow entries.
 ///
@@ -664,20 +575,14 @@ pub(crate) fn get_lifecycle_ttl(escrow: &InvoiceEscrow) -> u32 {
     }
 }
 
-pub(crate) fn extend_ttl_for_activity(
-    env: &Env,
-    escrow: &InvoiceEscrow,
-    investor: Option<Address>,
-) {
+pub(crate) fn extend_ttl_for_activity(env: &Env, escrow: &InvoiceEscrow, investor: Option<Address>) {
     let ttl = get_lifecycle_ttl(escrow);
     env.storage().instance().extend_ttl(ttl, ttl);
     if let Some(addr) = investor {
         let keys = [
             DataKey::InvestorContribution(addr.clone()),
-            DataKey::InvestorTotalDeposited(addr.clone()),
             DataKey::InvestorEffectiveYield(addr.clone()),
             DataKey::InvestorClaimNotBefore(addr.clone()),
-            keys::investor_committed_lock_secs(addr.clone()),
             DataKey::InvestorClaimed(addr.clone()),
             DataKey::InvestorRefunded(addr.clone()),
             DataKey::InvestorAllowlisted(addr),
@@ -734,10 +639,12 @@ pub const MIN_PAUSE_TOGGLE_WINDOW_SECS: u64 = 60; // 1 minute
 /// Maximum rate-limit window (seconds) accepted by [`StarfundEscrow::set_pause_rate_limit`].
 pub const MAX_PAUSE_TOGGLE_WINDOW_SECS: u64 = 7_776_000; // 90 days
 
+/// Maximum legal-hold clear delay (seconds) accepted by [`StarfundEscrow::init`].
+/// Bounds `now + delay` in [`StarfundEscrow::request_clear_legal_hold`] so a hold can never
+/// become permanently unclearable through timestamp overflow.
+pub const MAX_LEGAL_HOLD_CLEAR_DELAY_SECS: u64 = 7_776_000; // 90 days
+
 /// Stable typed errors emitted by StarFund escrow entrypoints.
-///
-/// This is the only active contract error catalog and the source of the exported error codes; no
-/// other file in the crate defines an `EscrowError` that is part of the public interface.
 ///
 /// Codes are append-only: never reuse or renumber a variant. Client SDKs should branch on the
 /// numeric code rather than legacy panic strings. See `docs/escrow-error-messages.md`.
@@ -745,6 +652,12 @@ pub const MAX_PAUSE_TOGGLE_WINDOW_SECS: u64 = 7_776_000; // 90 days
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum EscrowError {
+    /// Role addresses must remain distinct.
+    RoleAddressesMustBeDistinct = 403,
+    /// Horizon update did not raise the bound.
+    HorizonNotRaised = 402,
+    /// Funding token scale validation failed.
+    FundingTokenScaleInvalid = 401,
     /// [`StarfundEscrow::init`] rejected a non-positive invoice amount.
     AmountMustBePositive = 1,
     /// [`StarfundEscrow::init`] rejected `yield_bps` outside `0..=10_000`.
@@ -769,13 +682,6 @@ pub enum EscrowError {
     MinContributionExceedsAmount = 7,
     /// [`StarfundEscrow::init`] configured `max_unique_investors` but it is not positive.
     MaxUniqueInvestorsNotPositive = 8,
-    /// [`StarfundEscrow::init`] configured `max_unique_investors` above
-    /// [`SUPPORTED_MAX_UNIQUE_INVESTORS`], which the single-entry
-    /// [`DataKey::InvestorIndex`] cannot hold within instance-storage limits.
-    ///
-    /// Rejected before any state is persisted. See [`SUPPORTED_MAX_UNIQUE_INVESTORS`] for
-    /// the measurement-backed ceiling and legacy handling.
-    MaxUniqueInvestorsExceedsSupported = 285,
     /// [`StarfundEscrow::init`] configured `max_per_investor` but it is not positive.
     MaxPerInvestorNotPositive = 9,
     /// [`StarfundEscrow::init`] rejected a tier with `yield_bps` outside `0..=10_000`.
@@ -793,17 +699,6 @@ pub enum EscrowError {
     FundingTokenNotSet = 21,
     /// [`DataKey::Treasury`] is unset (escrow not fully initialized).
     TreasuryNotSet = 22,
-    /// [`StarfundEscrow::raise_max_per_investor`] / [`StarfundEscrow::lower_max_per_investor`]
-    /// called without a configured cap.
-    MaxPerInvestorCapNotConfigured = 24,
-    /// [`StarfundEscrow::raise_max_per_investor`] did not strictly raise the cap.
-    MaxPerInvestorCapNotRaised = 25,
-    /// [`StarfundEscrow::lower_max_per_investor`] received a non-positive cap.
-    MaxPerInvestorCapNotPositive = 26,
-    /// [`StarfundEscrow::lower_max_per_investor`] did not strictly lower the cap.
-    MaxPerInvestorCapNotLowered = 27,
-    /// [`StarfundEscrow::lower_max_per_investor`] called while escrow is not open.
-    PerInvestorCapLowerNotOpen = 28,
 
     /// [`StarfundEscrow::sweep_terminal_dust`] blocked while a legal hold is active.
     LegalHoldBlocksTreasuryDustSweep = 30,
@@ -868,17 +763,13 @@ pub enum EscrowError {
     CollateralBatchEmpty = 64,
     /// [`StarfundEscrow::batch_record_collateral`] exceeded [`MAX_COLLATERAL_BATCH`].
     CollateralBatchTooLarge = 65,
-    /// [`StarfundEscrow::record_sme_collateral_commitment`] or
-    /// [`StarfundEscrow::batch_record_collateral`] called while the escrow is not open.
-    CollateralNotOpen = 66,
-    /// Collateral recording was attempted while an operational pause was active.
-    PausedBlocksCollateral = 67,
 
     /// [`StarfundEscrow::set_investors_allowlisted`] received an empty batch.
     InvestorBatchEmpty = 70,
     /// [`StarfundEscrow::set_investors_allowlisted`] exceeded [`MAX_INVESTOR_ALLOWLIST_BATCH`].
     InvestorBatchTooLarge = 71,
-    /// [`StarfundEscrow::set_allowlist_limit`] received a limit outside the allowed range.
+    /// [`StarfundEscrow::set_allowlist_limit`] received a limit outside the allowed range,
+    /// or below the current number of allowlisted investors.
     AllowlistLimitOutOfRange = 72,
     /// Adding an investor would exceed the configured allowlist capacity.
     AllowlistCapacityReached = 73,
@@ -895,12 +786,14 @@ pub enum EscrowError {
     FundingBatchDuplicateInvestor = 84,
     /// [`StarfundEscrow::get_contributions`] exceeded [`MAX_INVESTOR_READ_BATCH`].
     ContributionReadBatchTooLarge = 203,
+    /// [`StarfundEscrow::get_claimable_payouts`] exceeded [`MAX_INVESTOR_READ_BATCH`].
+    ClaimableReadBatchTooLarge = 505,
     /// [`StarfundEscrow::update_funding_target`] received a non-positive target.
-    TargetNotPositive = 86,
+    TargetNotPositive = 72,
     /// [`StarfundEscrow::update_funding_target`] called while escrow is not open.
-    TargetUpdateNotOpen = 87,
+    TargetUpdateNotOpen = 73,
     /// [`StarfundEscrow::update_funding_target`] set target below already-funded principal.
-    TargetBelowFundedAmount = 88,
+    TargetBelowFundedAmount = 74,
     /// [`StarfundEscrow::lower_max_unique_investors`] called while escrow is not open.
     CapLowerNotOpen = 75,
     /// [`StarfundEscrow::lower_max_unique_investors`] called with no investor cap configured.
@@ -912,26 +805,9 @@ pub enum EscrowError {
     /// [`StarfundEscrow::lower_max_unique_investors`] set cap below current unique funder count.
     NewCapBelowCurrentFunderCount = 78,
     /// [`StarfundEscrow::raise_min_contribution_floor`] called while escrow is not open.
-    FloorRaiseNotOpen = 186,
+    FloorRaiseNotOpen = 178,
     /// [`StarfundEscrow::raise_min_contribution_floor`] did not strictly raise the floor.
-    NewFloorNotHigher = 187,
-    /// [`StarfundEscrow::lower_min_contribution_floor`] called while escrow is not open.
-    FloorLowerNotOpen = 195,
-    /// [`StarfundEscrow::raise_min_contribution_floor`] / [`StarfundEscrow::lower_min_contribution_floor`]
-    /// rejected a non-positive floor value.
-    NewFloorNotPositive = 196,
-    /// [`StarfundEscrow::lower_min_contribution_floor`] did not strictly lower the floor.
-    NewFloorNotLower = 197,
-    /// [`StarfundEscrow::raise_max_per_investor`] called when no per-investor cap was configured.
-    MaxPerInvestorCapNotConfigured = 198,
-    /// [`StarfundEscrow::raise_max_per_investor`] rejected a non-raising cap update.
-    MaxPerInvestorCapNotRaised = 199,
-    /// [`StarfundEscrow::lower_max_per_investor`] called while escrow is not open.
-    PerInvestorCapLowerNotOpen = 200,
-    /// [`StarfundEscrow::lower_max_per_investor`] rejected a non-positive cap value.
-    MaxPerInvestorCapNotPositive = 201,
-    /// [`StarfundEscrow::lower_max_per_investor`] did not strictly lower the cap.
-    MaxPerInvestorCapNotLowered = 202,
+    NewFloorNotHigher = 179,
     /// [`StarfundEscrow::update_maturity`] called while escrow is not open.
     MaturityUpdateNotOpen = 79,
     /// [`StarfundEscrow::propose_admin`] nominated the current admin address.
@@ -989,14 +865,9 @@ pub enum EscrowError {
     /// Reject at deposit time so a settled escrow cannot hold an investor's payout
     /// claim hostage beyond the point where principal is due.
     CommitmentLockExceedsMaturity = 111,
-    /// Cumulative successful deposits would overflow the investor's historical total.
-    InvestorTotalDepositedOverflow = 112,
 
     /// [`StarfundEscrow::settle`] blocked while a legal hold is active.
     LegalHoldBlocksSettlement = 120,
-    /// [`StarfundEscrow::settle`] / [`StarfundEscrow::settle_batch`] called by an address
-    /// other than the configured SME. Settlement is SME-only per `docs/settlement-auth.md`.
-    SettlementUnauthorized = 304,
     /// [`StarfundEscrow::settle`] called before escrow reached funded status.
     SettlementNotFunded = 121,
     /// [`StarfundEscrow::settle`] called before configured maturity timestamp.
@@ -1015,9 +886,6 @@ pub enum EscrowError {
     InvestorCommitmentLockNotExpired = 128,
     /// Checked arithmetic overflow in [`StarfundEscrow::compute_investor_payout`].
     ComputePayoutArithmeticOverflow = 129,
-    /// [`StarfundEscrow::fund`] received an amount not exactly representable at the configured
-    /// funding token decimal scale.
-    FundingTokenScaleInvalid = 130,
 
     /// [`StarfundEscrow::cancel_funding`] blocked while a legal hold is active.
     LegalHoldBlocksCancelFunding = 140,
@@ -1031,12 +899,14 @@ pub enum EscrowError {
     RefundBatchEmpty = 144,
     /// [`StarfundEscrow::refund_batch`] exceeded [`MAX_REFUND_BATCH`].
     RefundBatchTooLarge = 145,
+    /// [`StarfundEscrow::refund`] / [`StarfundEscrow::refund_batch`] blocked while a legal hold is active.
+    LegalHoldBlocksRefund = 154,
     /// [`StarfundEscrow::unfund_batch`] received an empty entries vector.
-    UnfundBatchEmpty = 282,
+    UnfundBatchEmpty = 251,
     /// [`StarfundEscrow::unfund_batch`] exceeded [`MAX_UNFUND_BATCH`].
-    UnfundBatchTooLarge = 283,
+    UnfundBatchTooLarge = 252,
     /// [`StarfundEscrow::unfund_batch`] contained a duplicate investor address.
-    UnfundBatchDuplicateInvestor = 284,
+    UnfundBatchDuplicateInvestor = 253,
 
     /// `clear_legal_hold` was called without a prior `request_legal_hold_clear`.
     LegalHoldClearRequestMissing = 150,
@@ -1046,6 +916,11 @@ pub enum EscrowError {
     LegalHoldClearDelayOverflow = 152,
     /// [`StarfundEscrow::request_clear_legal_hold`] called while no legal hold is active.
     LegalHoldNotActive = 153,
+    /// [`StarfundEscrow::init`] rejected a `legal_hold_clear_delay` above
+    /// [`MAX_LEGAL_HOLD_CLEAR_DELAY_SECS`].
+    LegalHoldClearDelayExceedsMax = 305,
+    /// [`StarfundEscrow::raise_legal_hold_clear_delay`] did not strictly raise the delay.
+    LegalHoldClearDelayNotRaised = 306,
     /// Funding deadline has passed, new deposits are rejected.
     FundingDeadlinePassed = 164,
 
@@ -1061,20 +936,18 @@ pub enum EscrowError {
     LegalHoldBlocksPayerRotation = 163,
     /// Payer rotation was attempted while the escrow was not in a pre-settlement state
     /// (`status` must be 0 = open or 1 = funded).
-    PayerRotationNotOpen = 178,
-    /// The proposed new payer address is identical to the current payer for payer rotation.
-    PayerRotationSameAsCurrent = 179,
+    PayerRotationNotOpen = 341,
     /// [`StarfundEscrow::rotate_payer`] blocked while operational pause is active.
-    PausedBlocksPayerRotation = 190,
+    PausedBlocksPayerRotation = 180,
     /// [`StarfundEscrow::rotate_payer`] blocked while a dispute is active.
-    DisputeBlocksPayerRotation = 191,
+    DisputeBlocksPayerRotation = 181,
     /// [`StarfundEscrow::rotate_payer`] called after funding has commenced; the payer
     /// address is immutable once `funded_amount > 0`.
-    PayerImmutableAfterFunding = 192,
+    PayerImmutableAfterFunding = 182,
     /// [`StarfundEscrow::rotate_beneficiary`] blocked while an operational pause is active.
-    PausedBlocksBeneficiaryRotation = 193,
+    PausedBlocksBeneficiaryRotation = 183,
     /// [`StarfundEscrow::rotate_beneficiary`] blocked while a dispute is active.
-    DisputeBlocksBeneficiaryRotation = 194,
+    DisputeBlocksBeneficiaryRotation = 184,
 
     /// Attempted to accept admin role when no pending admin exists.
     /// @dev Historical note: Prior to PR #XYZ, this shared discriminant 163 with `FundingDeadlinePassed`.
@@ -1093,7 +966,7 @@ pub enum EscrowError {
     /// [`validate_maturity_bounds`] rejected a maturity timestamp beyond the configured horizon.
     MaturityExceedsMaxHorizon = 167,
     /// [`StarfundEscrow::revoke_attestation_digest`] called on a non-revoked index.
-    AttestationDigestNotRevoked = 280,
+    AttestationDigestNotRevoked = 343,
     /// [`StarfundEscrow::update_funding_deadline`] called while escrow is not open.
     FundingDeadlineUpdateNotOpen = 169,
     /// [`StarfundEscrow::claim_investor_payout`] computed a zero payout.
@@ -1110,7 +983,7 @@ pub enum EscrowError {
     /// Inbound token transfer detected recipient balance delta underflow.
     InboundRecipientBalanceUnderflow = 175,
     /// Inbound token transfer detected recipient received amount differs from requested transfer.
-    InboundRecipientBalanceDeltaMismatch = 281,
+    InboundRecipientBalanceDeltaMismatch = 258,
 
     /// [`StarfundEscrow::fund`] blocked while operational pause is active.
     PausedBlocksFunding = 210,
@@ -1120,8 +993,12 @@ pub enum EscrowError {
     PausedBlocksWithdrawal = 212,
     /// [`StarfundEscrow::claim_investor_payout`] blocked while operational pause is active.
     PausedBlocksInvestorClaims = 213,
+    /// [`StarfundEscrow::unfund`] blocked while operational pause is active on the funding scope.
+    PausedBlocksUnfund = 219,
     /// [`StarfundEscrow::set_paused`] attempted to clear a pause with a non-matching scope.
     PauseClearScopeMismatch = 214,
+    /// [`StarfundEscrow::refund`] / [`StarfundEscrow::refund_batch`] blocked while operational pause is active.
+    PausedBlocksRefund = 219,
 
     /// [`StarfundEscrow::init`] rejected `protocol_fee_bps` outside `0..=10_000`.
     ProtocolFeeBpsOutOfRange = 215,
@@ -1129,10 +1006,11 @@ pub enum EscrowError {
     WithdrawFeeArithmeticOverflow = 216,
     /// Arithmetic underflow computing net SME payout at [`StarfundEscrow::withdraw`].
     WithdrawNetArithmeticUnderflow = 217,
+    /// Arithmetic underflow computing the remaining withdrawable amount (`funded_amount - released_amount`)
+    /// at [`StarfundEscrow::withdraw`]. Indicates released value exceeds funded value (corrupted state).
+    WithdrawRemainingArithmeticUnderflow = 305,
     /// [`StarfundEscrow::init`] rejected a `funding_deadline` at or after maturity.
     FundingDeadlineAtOrAfterMaturity = 218,
-    /// [`StarfundEscrow::update_maturity`] set maturity less than 30 days after the funding deadline.
-    MaturityTooCloseToFundingDeadline = 273,
 
     /// [`StarfundEscrow::settle_batch`] received an empty escrow addresses vector.
     SettlementBatchEmpty = 223,
@@ -1173,6 +1051,8 @@ pub enum EscrowError {
     /// [`StarfundEscrow::update_yield_bps`] received a `new_yield_bps` equal to the current value.
     /// No-op updates are rejected to prevent spurious events and unnecessary storage writes.
     YieldBpsUnchanged = 229,
+    /// [`StarfundEscrow::set_paused`] received a scope that does not match the active pause.
+    PauseScopeMismatch = 248,
     /// [`StarfundEscrow::set_storage_limit`] received a non-positive limit.
     StorageLimitNotPositive = 232,
     /// [`StarfundEscrow::set_storage_limit`] received a limit outside allowed range.
@@ -1207,75 +1087,68 @@ pub enum EscrowError {
     /// Terminal dust sweep is blocked while a dispute remains active.
     DisputeBlocksSweep = 247,
     /// The caller is not authorized to open or close a dispute for this escrow.
-    DisputeOpenUnauthorized = 248,
+    DisputeOpenUnauthorized = 349,
     /// The caller is not authorized to close the active dispute.
     DisputeCloseUnauthorized = 249,
     /// A dispute has already been opened and is still active.
     DisputeAlreadyOpen = 250,
     /// No dispute is active for this escrow.
-    DisputeNotOpen = 285,
+    DisputeNotOpen = 310,
 
     /// [`StarfundEscrow::execute_callback`] called from an origin address different from the registered origin context.
-    CallbackWrongOrigin = 286,
+    CallbackWrongOrigin = 344,
     /// [`StarfundEscrow::execute_callback`] called with an invocation nonce that does not match the stored context.
-    CallbackWrongNonce = 287,
+    CallbackWrongNonce = 345,
     /// [`StarfundEscrow::execute_callback`] called with a lifecycle phase different from the expected phase.
-    CallbackWrongPhase = 288,
+    CallbackWrongPhase = 254,
     /// [`StarfundEscrow::execute_callback`] called with a callback context that has already been consumed (replay attempt).
-    CallbackReplayed = 289,
+    CallbackReplayed = 255,
     /// [`StarfundEscrow::execute_callback`] or [`StarfundEscrow::register_callback`] called after the escrow has been cancelled.
-    CallbackAfterCancellation = 290,
+    CallbackAfterCancellation = 346,
     /// [`StarfundEscrow::execute_callback`] called with a nonce that has no registered callback context.
-    CallbackNotFound = 291,
+    CallbackNotFound = 347,
     /// [`StarfundEscrow::rebind_registry`] called when escrow status is no longer open
     /// (status != 0). The registry hint becomes immutable once funding/settlement begins.
-    RegistryImmutableAfterFunding = 292,
+    RegistryImmutableAfterFunding = 348,
     /// [`StarfundEscrow::rotate_beneficiary`] called when escrow status is no longer
     /// pre-settlement (status must be 0 = open or 1 = funded). Beneficiary is immutable after
     /// funding closes.
-    BeneficiaryImmutableAfterFunding = 293,
+    BeneficiaryImmutableAfterFunding = 259,
     /// [`StarfundEscrow::execute_admin_recovery`] called before the pending admin proposal
     /// timelock (`DataKey::PendingAdminExpiry`) has elapsed. Recovery is only available
     /// after the abandoned-transfer expiry window passes.
-    AdminRecoveryNotExpired = 294,
+    AdminRecoveryNotExpired = 260,
     /// [`StarfundEscrow::fund_impl`] rejected a new distinct investor because the
     /// unconditional ceiling [`MAX_UNIQUE_INVESTORS`] (issue #1229) would be exceeded.
     /// This bounds the worst-case release instruction budget that scales with participant
     /// count when `max_unique_investors` was not configured at init.
     UniqueInvestorHardCapReached = 261,
-    /// [`StarfundEscrow::raise_max_per_investor`] set a cap above the funding target.
-    PerInvestorCapExceedsFundingTarget = 268,
-    /// [`StarfundEscrow::raise_max_per_investor`] set a cap below the minimum contribution floor.
-    PerInvestorCapBelowMinContributionFloor = 270,
-    /// A configuration mutation would leave `min_contribution_floor > max_per_investor`,
-    /// making every deposit fail either the floor or the cap. Rejected before mutation.
-    MinContributionFloorExceedsMaxPerInvestor = 301,
-    /// A configuration mutation would leave `min_contribution_floor >= funding_target`.
-    MinContributionFloorExceedsFundingTarget = 302,
-    /// [`StarfundEscrow::lower_max_per_investor`] would set the cap below the largest
-    /// existing investor contribution. Existing oversized positions are not grandfathered;
-    /// the update is rejected so the cap remains enforceable for every investor.
-    MaxPerInvestorCapBelowExistingContribution = 303,
-    /// [`StarfundEscrow::raise_maturity_max_horizon`] did not strictly raise the horizon.
-    HorizonNotRaised = 271,
 
     /// [`StarfundEscrow::accept_payer_recovery`] called after the proposal expiry recorded at
     /// [`DataKey::PendingPayerExpiry`]. Re-propose to nominate a fresh successor payer.
-    PayerProposalExpired = 296,
+    PayerProposalExpired = 262,
     /// [`StarfundEscrow::accept_payer_recovery`] called when no payer recovery proposal is pending.
-    NoPendingPayer = 297,
+    NoPendingPayer = 263,
     /// [`StarfundEscrow::propose_payer_recovery`] called while escrow is not in open or funded status.
-    PayerRecoveryNotOpen = 298,
+    PayerRecoveryNotOpen = 264,
+    /// [`StarfundEscrow::propose_payer_recovery`] nominated the current payer address.
+    NewPayerSameAsCurrent = 265,
+    /// [`StarfundEscrow::propose_payer_recovery`] was given a `validity_window_secs` below
+    /// [`MIN_PAYER_PROPOSAL_VALIDITY_SECS`].
+    PayerProposalValidityTooShort = 305,
+    /// [`StarfundEscrow::propose_payer_recovery`] was given a `validity_window_secs` above
+    /// [`MAX_PAYER_PROPOSAL_VALIDITY_SECS`].
+    PayerProposalValidityTooLong = 306,
     /// [`StarfundEscrow::withdraw`] called when remaining funded amount is zero.
-    NothingToWithdraw = 299,
+    NothingToWithdraw = 266,
     /// [`StarfundEscrow::cancel_funding`] called while a dispute remains active.
     DisputeBlocksCancelFunding = 267,
     /// [`StarfundEscrow::unfund`] would leave a non-zero residual contribution below
     /// the configured `min_contribution_floor`.  Either unfund the full remaining
     /// contribution or keep the residual at or above the floor.
-    ResidualContributionBelowFloor = 268,
+    ResidualContributionBelowFloor = 305,
     /// [`StarfundEscrow::init`] assigned the same address to two or more distinct roles.
-    RoleAddressesMustBeDistinct = 268,
+    RoleAddressesMustBeDistinct = 306,
     /// [`StarfundEscrow::partial_settle`] called while `funded_amount == 0`.
     ///
     /// Closing funding early on an escrow with no investor contributions would write a
@@ -1291,8 +1164,95 @@ pub enum EscrowError {
     MaxPerInvestorExceedsAmount = 270,
     /// [`StarfundEscrow::init`] configured `min_contribution` above `max_per_investor`.
     MinContributionExceedsMaxPerInvestor = 271,
+    /// fee split rejected invalid inputs.
+    InvalidFee = 300,
+    /// fee split arithmetic overflowed.
+    Overflow = 301,
+    /// callback registration on terminal escrow.
+    CallbackOnTerminalEscrow = 302,
+    /// callback origin is the contract itself.
+    CallbackOriginIsSelf = 303,
+    /// callback pending cap exceeded.
+    CallbackRegistrationOverflow = 304,
+    /// deadline extension not forward.
+    FundingDeadlineNotExtended = 305,
+    /// token decimals mismatch.
+    FundingTokenDecimalsMismatch = 306,
+    /// dispute on terminated escrow.
+    DisputeEscrowTerminated = 307,
+    /// dispute resolution rejected.
+    DisputeResolutionRejected = 308,
+    /// fee update not open.
+    ProtocolFeeUpdateNotOpen = 309,
+    /// legal hold state repeated.
+    LegalHoldStateUnchanged = 310,
+    /// unfund amount not positive.
+    UnfundAmountNotPositive = 311,
+    /// pause blocks migration.
+    PauseBlocksMigrate = 312,
+    /// legal hold blocks migration.
+    LegalHoldBlocksMigrate = 313,
+    /// pause blocks upgrade.
+    PauseBlocksUpgrade = 314,
+    /// legal hold blocks upgrade.
+    LegalHoldBlocksUpgrade = 315,
+    /// all-zero wasm hash.
+    InvalidWasmHash = 316,
+    /// pause blocks cancel funding.
+    PausedBlocksCancelFunding = 317,
+    /// recovery reason too long.
+    RecoverAdminReasonTooLong = 318,
+    /// admin nominee is contract address.
+    ProposedAdminIsContractAddress = 319,
+    /// legal hold blocks partial settle.
+    LegalHoldBlocksPartialSettle = 320,
+    /// partial settle unauthorized caller.
+    PartialSettleUnauthorizedCaller = 321,
+    /// partial settle not open.
+    PartialSettleNotOpen = 322,
+    /// release amount not positive.
+    ReleaseAmountNotPositive = 323,
+    /// pause blocks release.
+    PausedBlocksRelease = 324,
+    /// legal hold blocks release.
+    LegalHoldBlocksRelease = 325,
+    /// dispute blocks release.
+    DisputeBlocksRelease = 326,
+    /// release not funded.
+    ReleaseNotFunded = 327,
+    /// release exceeds remaining.
+    ReleaseExceedsRemaining = 328,
+    /// yield update after funding.
+    YieldBpsUpdateFunded = 329,
+    /// horizon not lowered.
+    HorizonNotLowered = 330,
+    /// per-investor cap unset.
+    MaxPerInvestorCapNotConfigured = 331,
+    /// per-investor cap not raised.
+    MaxPerInvestorCapNotRaised = 332,
+    /// per-investor lower not open.
+    PerInvestorCapLowerNotOpen = 333,
+    /// per-investor cap not positive.
+    MaxPerInvestorCapNotPositive = 334,
+    /// per-investor cap not lowered.
+    MaxPerInvestorCapNotLowered = 335,
+    /// floor value not positive.
+    NewFloorNotPositive = 336,
+    /// floor lower not open.
+    FloorLowerNotOpen = 337,
+    /// floor not lowered.
+    NewFloorNotLower = 338,
+    /// legal hold blocks attestations.
+    LegalHoldBlocksAttestations = 339,
+    /// pause blocks attestations.
+    PausedBlocksAttestations = 340,
+    /// Admin configuration setter blocked by an operational pause (see [`guard_admin_config`]).
+    PausedBlocksAdminConfig = 341,
+    /// Admin configuration setter blocked by an active legal hold (see [`guard_admin_config`]).
+    LegalHoldBlocksAdminConfig = 342,
+    /// Admin configuration setter blocked by an active dispute (see [`guard_admin_config`]).
+    DisputeBlocksAdminConfig = 343,
 }
-
 #[inline(always)]
 pub(crate) fn fail(env: &Env, error: EscrowError) -> ! {
     panic_with_error!(env, error)
@@ -1326,35 +1286,6 @@ pub(crate) fn validate_decimal_scale(env: &Env, amount: i128, token_decimals: u3
         None => fail(env, EscrowError::FundingTokenScaleInvalid),
     };
     ensure(env, remainder == 0, EscrowError::FundingTokenScaleInvalid);
-}
-
-fn calculate_investor_payout(
-    env: &Env,
-    contribution: i128,
-    total_principal: i128,
-    effective_yield_bps: i64,
-) -> i128 {
-    let coupon = total_principal
-        .checked_mul(effective_yield_bps as i128)
-        .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow))
-        .checked_div(10_000)
-        .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow));
-    let settle_pool = total_principal
-        .checked_add(coupon)
-        .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow));
-    let payout = contribution
-        .checked_mul(settle_pool)
-        .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow))
-        .checked_div(total_principal)
-        .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow));
-
-    if effective_yield_bps > 0 && payout == contribution {
-        payout
-            .checked_add(1)
-            .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow))
-    } else {
-        payout
-    }
 }
 
 /// Reject any initialization attempt when the contract is already initialized or an
@@ -1452,11 +1383,22 @@ pub(crate) fn require_funding_open(env: &Env, status: u32) {
 ///   or token transfer, per [ADR-002](docs/adr/ADR-002-auth-boundaries.md).
 /// - The pause is independent of the compliance legal hold ([`DataKey::LegalHold`]); an
 ///   entrypoint that needs both gates must compose `guard_not_paused` with `guard_not_legal_hold`.
-#[inline(always)]
+
+/// Operational-pause scope entry used by [`guard_not_paused`].
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PauseEntry {
+    Admin,
+    Funding,
+    Settlement,
+    Withdrawal,
+    Claims,
+}
 pub(crate) fn guard_not_paused(env: &Env, error: EscrowError, entry: PauseEntry) {
     ensure(env, !StarfundEscrow::paused_blocks(env, entry), error);
 }
-
+/// Families of pause-gated operations; stored under [`DataKey::PauseState`] scope field.
+///
 /// # Errors
 /// Panics with the caller-supplied `error` (one of the `EscrowError::LegalHoldBlocks*`
 /// variants) when [`DataKey::LegalHold`] is `true`.
@@ -1483,6 +1425,19 @@ pub(crate) fn guard_not_legal_hold(env: &Env, error: EscrowError) {
 #[inline(always)]
 pub(crate) fn guard_not_disputed(env: &Env, error: EscrowError) {
     ensure(env, !StarfundEscrow::is_dispute_active(env.clone()), error);
+}
+
+/// Shared guard: assert that admin economic-configuration setters are not frozen.
+///
+/// Admin setters that reshape escrow terms (funding target, funding deadline, yield, maturity
+/// horizon) must not run while the escrow is paused, under a legal hold, or in a dispute.
+/// Composes [`guard_not_paused`] (admin family, so any pause blocks), [`guard_not_legal_hold`]
+/// and [`guard_not_disputed`].
+#[inline(always)]
+pub(crate) fn guard_admin_config(env: &Env) {
+    guard_not_paused(env, EscrowError::PausedBlocksAdminConfig, PauseEntry::Admin);
+    guard_not_legal_hold(env, EscrowError::LegalHoldBlocksAdminConfig);
+    guard_not_disputed(env, EscrowError::DisputeBlocksAdminConfig);
 }
 
 /// Predicate: `true` when `status` is one of the **terminal** escrow states
@@ -1572,6 +1527,22 @@ pub(crate) fn validate_maturity_bounds(env: &Env, maturity: u64, max_horizon: u6
         env,
         maturity <= max_allowed,
         EscrowError::MaturityExceedsMaxHorizon,
+    );
+}
+
+/// Shared rule for a funding deadline relative to a non-zero maturity: the deadline must be
+/// strictly before maturity and at least [`MIN_MATURITY_AFTER_FUNDING_DEADLINE_SECS`] before it.
+/// Callers are responsible for skipping the check when no maturity is configured (`maturity == 0`).
+pub(crate) fn validate_funding_deadline_against_maturity(env: &Env, deadline: u64, maturity: u64) {
+    ensure(
+        env,
+        deadline < maturity,
+        EscrowError::FundingDeadlineAtOrAfterMaturity,
+    );
+    ensure(
+        env,
+        maturity.saturating_sub(deadline) >= MIN_MATURITY_AFTER_FUNDING_DEADLINE_SECS,
+        EscrowError::MaturityTooCloseToFundingDeadline,
     );
 }
 
@@ -1797,8 +1768,30 @@ pub enum DataKey {
     ///
     /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
     InvestorTotalDeposited(Address),
+    /// Per-investor original lock duration (seconds) selected on the first deposit.
+    /// **Persistent** storage. Absent ⇒ `0` (no lock commitment).
+    ///
+    /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
+    InvestorCommittedLockSecs(Address),
+    /// Instance-storage batch of SME collateral commitments from the most recent
+    /// [`StarfundEscrow::record_sme_collateral_commitment_batch`] call. Absent ⇒ empty batch.
+    ///
+    /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
+    SmeCollateralCommitmentBatch,
 }
 
+// --- Data types ---
+
+/// The class of flows a scoped operational pause can block.
+///
+/// The values map 1:1 onto the four pause-gated entrypoint families plus a
+/// catch-all. This is the **stored** scope value written by
+/// [`StarfundEscrow::set_paused`] and surfaced by
+/// [`StarfundEscrow::get_pause_state`].
+///
+/// # Semantics
+/// - An active pause stores exactly **one** `PauseScope`. `Funding` blocks only
+///   `fund` / `fund_with_commitment` / `fund_batch`; `Settlement`, `Withdrawal`,
 // --- Data types ---
 
 /// The class of flows a scoped operational pause can block.
@@ -1815,32 +1808,31 @@ pub enum DataKey {
 ///   entrypoint.
 /// - Clearing a pause requires the matching scope (see [`StarfundEscrow::set_paused`]).
 ///   Clearing with [`PauseScope::All`] clears whatever scope is currently active.
+
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
 pub enum PauseScope {
-    Funding = 0,
-    Settlement = 1,
-    Withdrawal = 2,
-    Claims = 3,
+    Funding = 1,
+    Settlement = 2,
+    Withdrawal = 3,
     All = 4,
+    Claims = 5,
 }
-
-/// The family of pause-gated operations an entrypoint belongs to. Internal only ΓÇö
-/// used to decide, at each entrypoint, whether the active [`PauseScope`] blocks it.
-/// This is **not** stored and never crosses the contract boundary.
+impl PauseScope {
+    /// Whether an active pause with this scope blocks an operation from `entry`.
+    ///
+    /// [`PauseScope::All`] blocks every entry; otherwise the pause blocks only the
+    /// entry whose family matches its scope. An admin-family entry
+    /// ([`PauseEntry::Admin`]) is blocked by **any** active pause s
+#[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub(crate) enum PauseEntry {
-    Funding = 0,
-    Settlement = 1,
-    Withdrawal = 2,
-    Claims = 3,
-    /// Admin lifecycle operations (beneficiary / payer rotation) that must be
-    /// frozen by **any** active pause, regardless of the pause's stored scope.
-    Admin = 4,
+pub enum PauseScope {
+    Funding = 1,
+    Settlement = 2,
+    Withdrawal = 3,
+    All = 4,
+    Claims = 5,
 }
-
 impl PauseScope {
     /// Whether an active pause with this scope blocks an operation from `entry`.
     ///
@@ -1861,6 +1853,7 @@ impl PauseScope {
         )
     }
 }
+
 
 /// The typed, stable reason an operational pause was applied.
 ///
@@ -1894,6 +1887,8 @@ pub enum PauseReason {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PauseState {
+    /// Non-zero when this record represents an active pause.
+    pub active: u32,
     /// Which flows are blocked by this pause.
     pub scope: PauseScope,
     /// Why the pause was applied (stable, typed reason).
@@ -1924,6 +1919,9 @@ pub struct InvoiceEscrow {
     pub amount: i128,
     pub funding_target: i128,
     pub funded_amount: i128,
+    /// Total principal + accrued coupon pool captured at settlement; liability base for
+    /// terminal dust sweeps once status == 2. Kept at `0` until `settle` runs.
+    pub settle_pool: i128,
     pub yield_bps: i64,
     pub maturity: u64,
     /// 0 = open, 1 = funded, 2 = settled, 3 = withdrawn (SME pulled liquidity), 4 = cancelled (admin-gated; investors may refund)
@@ -2008,34 +2006,6 @@ pub struct FundingCloseSnapshot {
     pub closed_at_ledger_sequence: u32,
 }
 
-/// Admin-configurable funding parameters that may be updated atomically after init.
-///
-/// Each field is optional ΓÇö a `None` field leaves the current value unchanged.
-/// All `Some` fields are validated against the same bounds enforced by the individual
-/// parameter setters before any storage write occurs. On success a single
-/// [`FundingParametersUpdated`] event is emitted carrying the updated values.
-///
-/// Derive rationale:
-/// - `Clone`: required by event emission (event struct is consumed by `.publish`).
-/// - `Debug`: improves failure diagnostics in tests.
-/// - `PartialEq`: allows deterministic assertion of stored/read values.
-#[contracttype]
-#[derive(Clone, Debug, PartialEq)]
-pub struct FundingParameters {
-    /// Minimum per-call contribution floor. When `Some`, must be positive and strictly
-    /// lower than the current floor (same rule as [`StarfundEscrow::lower_min_contribution_floor`]).
-    pub min_contribution_floor: Option<i128>,
-    /// Maximum distinct investor addresses. When `Some`, a cap must already exist and
-    /// the new value must be strictly higher (same rule as [`StarfundEscrow::raise_max_unique_investors`]).
-    pub max_unique_investors_cap: Option<u32>,
-    /// Maximum principal per investor address. When `Some`, a cap must already exist and
-    /// the new value must be strictly higher (same rule as [`StarfundEscrow::raise_max_per_investor`]).
-    pub max_per_investor_cap: Option<i128>,
-    /// Optional funding deadline. When `Some`, a deadline must already exist, must not
-    /// have passed, must be strictly later, and must be before maturity if set
-    /// (same rule as [`StarfundEscrow::extend_funding_deadline`]).
-    pub funding_deadline: Option<u64>,
-}
 
 /// Custom option-like enum to represent the captured funding close snapshot.
 /// Models standard option semantics as a contracttype to avoid standard library
@@ -2077,22 +2047,6 @@ pub struct DisputeRecord {
     pub resolved_by: Option<Address>,
 }
 
-/// Human-readable classification of the numeric escrow lifecycle status.
-///
-/// The `Unknown` variant carries the unrecognized code so newer or migrated states remain
-/// observable instead of causing strict conversion failures.
-#[contracttype]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EscrowStatus {
-    Open,
-    Funded,
-    Settled,
-    Withdrawn,
-    Cancelled,
-    /// Preserves the original discriminant so callers can identify future or migrated states.
-    Unknown(u32),
-}
-
 /// Comprehensive summary of the escrow contract state.
 /// Bundles multiple read-only values to allow a single host invocation
 /// for off-chain indexers and client rendering.
@@ -2101,8 +2055,6 @@ pub enum EscrowStatus {
 pub struct EscrowSummary {
     /// Full escrow snapshot.
     pub escrow: InvoiceEscrow,
-    /// Human-readable lifecycle classification; unknown status codes preserve their value.
-    pub status_classification: EscrowStatus,
     /// True when `escrow.maturity > 0`; false means settlement has no maturity time lock.
     pub has_maturity_lock: bool,
     /// Active legal or compliance hold flag.
@@ -2125,13 +2077,6 @@ pub struct EscrowSummary {
     pub paused: bool,
     /// Immutable protocol fee in basis points applied at withdraw; `0` before init.
     pub protocol_fee_bps: i64,
-    /// Whether an active dispute is currently freeze-blocking release paths.
-    /// Defaults to `false` when the `Dispute` key is absent (no dispute ever recorded).
-    pub dispute_active: bool,
-    /// Optional funding deadline (ledger timestamp); `None` when not set.
-    pub funding_deadline: Option<u64>,
-    /// Funding-token decimal scale configured at init; `None` when not set.
-    pub token_decimals: Option<u32>,
 }
 
 /// Bundled settlement-readiness snapshot returned by
@@ -2158,6 +2103,26 @@ pub struct SettlementReadiness {
     pub maturity_reached: bool,
     /// Single derived flag: `true` exactly when `settle` would succeed on the current ledger.
     pub ready_now: bool,
+    /// First gate blocking settlement in precedence order, or `None` when `ready_now` is `true`.
+    pub blocked_reason: Option<SettlementBlockedReason>,
+}
+
+/// Typed reason settlement is currently blocked, reported by
+/// [`SettlementReadiness::blocked_reason`]. Variants are listed in the precedence order that
+/// `settle` applies; only the first failing gate is reported.
+#[contracttype]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettlementBlockedReason {
+    /// Operational settlement pause is active ([`PauseEntry::Settlement`]).
+    SettlementPaused,
+    /// A legal/compliance hold is active.
+    LegalHold,
+    /// A dispute is active.
+    ActiveDispute,
+    /// Escrow is not in the funded status (`status != 1`).
+    NotFunded,
+    /// Escrow has a maturity lock that has not yet been reached.
+    MaturityNotReached,
 }
 
 // ---------------------------------------------------------------------------
@@ -2268,43 +2233,20 @@ pub struct FundingRecord {
 ///
 /// # Fields
 /// - `escrow`: The full post-settlement escrow snapshot (status == 2).
-/// - `coupon`: The nominal base-yield coupon (`funded_amount * yield_bps / 10_000`, floor).
-/// - `settle_pool`: Nominal base-yield pool (`funded_amount + coupon`); use
-///   [`StarfundEscrow::get_settlement_pool`] for the exact aggregate investor liability.
+/// - `coupon`: The computed coupon (`funded_amount ├ù yield_bps / 10_000`, floor).
+/// - `settle_pool`: Total settlement pool (`funded_amount + coupon`).
 /// - `settled_at`: Ledger timestamp when settlement occurred.
 #[contracttype]
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettlementResult {
     /// Post-settlement escrow snapshot (status == 2).
     pub escrow: InvoiceEscrow,
-    /// Nominal base-yield coupon: `funded_amount * yield_bps / 10_000` (floor, checked).
+    /// Coupon: `funded_amount ├ù yield_bps / 10_000` (floor, checked).
     pub coupon: i128,
-    /// Nominal base-yield pool: `funded_amount + coupon`.
+    /// Total settlement pool: `funded_amount + coupon`.
     pub settle_pool: i128,
     /// Ledger timestamp at which settlement was recorded.
     pub settled_at: u64,
-}
-
-/// Per-escrow outcome returned by [`StarfundEscrow::settle_batch`].
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum SettlementBatchStatus {
-    /// Settlement completed successfully.
-    Settled,
-    /// The escrow call failed with this contract error code.
-    FailedContract(u32),
-    /// The call failed for a non-contract reason, such as a missing contract or return decoding.
-    FailedInvocation,
-}
-
-/// Result for one address passed to [`StarfundEscrow::settle_batch`].
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SettlementBatchOutcome {
-    /// Escrow contract address that was attempted.
-    pub escrow: Address,
-    /// Whether settlement succeeded, or the reason it failed.
-    pub status: SettlementBatchStatus,
 }
 
 /// Read-only snapshot of all settlement-relevant configuration.
@@ -2324,6 +2266,14 @@ pub struct SettlementBatchOutcome {
 /// - `min_contribution_floor`: Minimum per-deposit amount (0 = no floor).
 /// - `max_unique_investors_cap`: Optional cap on distinct investor addresses.
 /// - `max_per_investor_cap`: Optional cap on principal per single investor.
+/// - `legal_hold_clear_delay`: Minimum delay (seconds) between a clear request and applying it; `0` = none.
+/// - `pause_max_duration_secs`: Auto-expiry for an operational pause (seconds); `0` = unlimited.
+/// - `pause_toggle_max`: Max `set_paused` calls per rolling window; `0` = unlimited.
+/// - `pause_toggle_window_secs`: Rolling window length (seconds) for `pause_toggle_max`.
+/// - `allowlist_active`: Whether the funding allowlist gate is enabled.
+/// - `allowlist_limit`: Maximum number of allowlisted investors.
+/// - `storage_limit`: Storage TTL extension horizon in ledgers.
+/// - `token_decimals`: Funding-token decimal scale set at init; `None` when not configured.
 #[contracttype]
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettlementConfig {
@@ -2346,14 +2296,22 @@ pub struct SettlementConfig {
     pub max_unique_investors_cap: Option<u32>,
     /// Optional cap on total principal per single investor; `None` means unlimited.
     pub max_per_investor_cap: Option<i128>,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AllowlistMetadata {
-    pub schema_version: u32,
-    pub is_active: bool,
-    pub allowlisted_count: u32,
+    /// Minimum delay in seconds between a legal-hold clear request and its application; `0` = none.
+    pub legal_hold_clear_delay: u64,
+    /// Auto-expiry duration in seconds for an operational pause; `0` = unlimited.
+    pub pause_max_duration_secs: u64,
+    /// Maximum `set_paused` toggles allowed per rolling window; `0` = unlimited.
+    pub pause_toggle_max: u32,
+    /// Rolling window length in seconds for `pause_toggle_max`; `0` when unset.
+    pub pause_toggle_window_secs: u64,
+    /// Whether the funding allowlist gate is currently enabled.
+    pub allowlist_active: bool,
+    /// Maximum number of investors that may be allowlisted.
+    pub allowlist_limit: u32,
+    /// Storage TTL extension horizon in ledgers.
+    pub storage_limit: u32,
+    /// Funding-token decimal scale configured at init; `None` when not configured.
+    pub token_decimals: Option<u32>,
 }
 
 /// Cross-contract callback context binding origin, nonce, and lifecycle phase.
@@ -2377,28 +2335,6 @@ pub struct CallbackContext {
 
 // --- Events ---
 
-#[contractevent]
-pub struct CallbackRegisteredEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub origin: Address,
-    pub nonce: u64,
-    pub phase: u32,
-}
-
-#[contractevent]
-pub struct CallbackExecutedEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub origin: Address,
-    pub nonce: u64,
-    pub phase: u32,
-}
-
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AllowlistMetadata {
@@ -2407,760 +2343,14 @@ pub struct AllowlistMetadata {
     pub allowlisted_count: u32,
 }
 
-#[contractevent]
-pub struct InvestorAllowlistBatchApplied {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub batch_size: u32,
-    pub allowed: u32,
-}
+// --- Events ---
 
-#[contractevent]
-pub struct EscrowInitialized {
-    #[topic]
-    pub name: Symbol,
-    pub escrow: InvoiceEscrow,
-    /// Bound funding token; equals [`DataKey::FundingToken`].
-    pub funding_token: Address,
-    /// Bound treasury; equals [`DataKey::Treasury`].
-    pub treasury: Address,
-    /// Optional registry hint; equals [`DataKey::RegistryRef`] (`None` when unset).
-    pub registry: Option<Address>,
-    /// False when `escrow.maturity == 0`, which means `settle` has no maturity time lock.
-    pub has_maturity_lock: bool,
-}
-
-#[contractevent]
-pub struct MaxUniqueInvestorsCapLowered {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_cap: u32,
-    pub new_cap: u32,
-}
-
-#[contractevent]
-pub struct MaxUniqueInvestorsCapRaised {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_cap: u32,
-    pub new_cap: u32,
-}
-
-#[contractevent]
-pub struct MinContributionFloorLowered {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_floor: i128,
-    pub new_floor: i128,
-}
-
-#[contractevent]
-pub struct MaxPerInvestorCapRaised {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_cap: i128,
-    pub new_cap: i128,
-}
-
-#[contractevent]
-pub struct MaxPerInvestorCapLowered {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_cap: i128,
-    pub new_cap: i128,
-}
-
-/// Emitted by [`StarfundEscrow::update_funding_parameters`] after one or more
-/// funding parameters are updated atomically. Each field that changed carries
-/// `Some(new_value)`; unchanged fields are `None`.
-#[contractevent]
-pub struct FundingParametersUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// New minimum contribution floor, or `None` if unchanged.
-    pub min_contribution_floor: Option<i128>,
-    /// New maximum unique investor cap, or `None` if unchanged.
-    pub max_unique_investors_cap: Option<u32>,
-    /// New per-investor cap, or `None` if unchanged.
-    pub max_per_investor_cap: Option<i128>,
-    /// New funding deadline, or `None` if unchanged.
-    pub funding_deadline: Option<u64>,
-}
-
-#[contractevent]
-pub struct PartialRelease {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub amount: i128,
-    pub recipient: Address,
-}
-
-#[contractevent]
-pub struct FinalRelease {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub amount: i128,
-    pub recipient: Address,
-}
-
-#[contractevent]
-pub struct EscrowFunded {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    #[topic]
-    pub investor: Address,
-    pub amount: i128,
-    pub funded_amount: i128,
-    pub status: u32,
-    /// Investor-specific effective yield (bps) after this fund; see [`DataKey::InvestorEffectiveYield`].
-    pub investor_effective_yield_bps: i64,
-    /// The `min_lock_secs` of the matched [`YieldTier`] (0 when base yield applies ΓÇö no tier,
-    /// no lock commitment, or simple fund). See [`StarfundEscrow::effective_yield_for_commitment`].
-    pub tier_lock_secs: u64,
-}
-
-/// Emitted by [`StarfundEscrow::rotate_beneficiary`] when the SME (beneficiary)
-/// address is changed, carrying both the prior and new addresses for auditing.
-#[contractevent]
-pub struct BeneficiaryRotated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub prior_sme: Address,
-    pub new_sme: Address,
-}
-
-/// Emitted by [`StarfundEscrow::rotate_payer`] when the payer
-/// address is changed, carrying both the prior and new addresses for auditing.
-#[contractevent]
-pub struct PayerRotated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub prior_payer: Address,
-    pub new_payer: Address,
-}
-
-/// Emitted by [`StarfundEscrow::propose_payer_recovery`] when admin proposes
-/// a new payer address via emergency recovery (timelock + acceptance).
-#[contractevent]
-pub struct PayerRecoveryProposed {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub current_payer: Address,
-    pub pending_payer: Address,
-}
-
-/// Emitted by [`StarfundEscrow::accept_payer_recovery`] when the pending payer
-/// accepts the recovery proposal and becomes the new active payer.
-#[contractevent]
-pub struct PayerRecoveryAccepted {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub prior_payer: Address,
-    pub new_payer: Address,
-}
-
-/// Emitted by [`StarfundEscrow::cancel_pending_payer`] when admin cancels
-/// a pending payer recovery proposal.
-#[contractevent]
-pub struct PendingPayerCancelled {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub cancelled_pending: Address,
-}
-
-/// Emitted by [`StarfundEscrow::cancel_pending_admin`] when a pending admin
-/// handover proposal is revoked by the current admin.
-#[contractevent]
-pub struct AdminProposalCancelled {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub cancelled_pending: Address,
-}
-
-#[contractevent]
-pub struct BenChange {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub prior_sme: Address,
-    pub new_sme: Address,
-    pub amount: i128,
-}
-
-#[contractevent]
-pub struct EscrowPartialSettle {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub funded_amount: i128,
-    /// Ledger timestamp when early funding closure was recorded.
-    pub partial_settled_at_ledger_timestamp: u64,
-}
-
-/// Emitted exactly once when the escrow transitions from **open** (status 0) to **funded**
-/// (status 1), regardless of which entrypoint triggered the transition.
-///
-/// Indexers that need to react to the funding-close moment should listen for this event
-/// rather than filtering the per-deposit [`EscrowFunded`] stream for a `status == 1` payload,
-/// which would require buffering every deposit to detect the transition edge.
-///
-/// # Emission guarantees
-///
-/// - **Exactly once per escrow instance.** The `0 → 1` transition is guarded by the
-///   `FundingCloseSnapshot` write (which uses a `has` check) and by the `escrow.status == 0`
-///   precondition. Once status is 1 it never decreases, so this event can never be emitted
-///   a second time.
-/// - **No duplicate emission.** [`StarfundEscrow::update_funding_target`] emits this event in
-///   the same `if` branch that writes the status and the snapshot.
-///
-/// # Fields
-///
-/// - `name`: hardcoded `fund_chg` symbol — used by indexers for topic routing.
-/// - `invoice_id`: escrow invoice identifier.
-/// - `from_status`: always `0` (open); present for forward-compatibility if the event shape
-///   is reused for other transitions in the future.
-/// - `to_status`: always `1` (funded).
-/// - `funded_amount`: total principal at the moment of transition (equals
-///   [`FundingCloseSnapshot::total_principal`]).
-/// - `funding_target`: the configured target at transition time (equals
-///   [`FundingCloseSnapshot::funding_target`]).
-/// - `ledger_timestamp`: [`Env::ledger`] timestamp at the moment of transition.
-/// - `trigger`: short routing symbol identifying which entrypoint caused the transition:
-///   `tgt_lower` for [`StarfundEscrow::update_funding_target`], or `part_set` for
-///   [`StarfundEscrow::partial_settle`].
-#[contractevent]
-pub struct FundingStateChanged {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// Previous status value; always `0` (open) for the `0 → 1` transition.
-    pub from_status: u32,
-    /// New status value; always `1` (funded) for the `0 → 1` transition.
-    pub to_status: u32,
-    /// Total principal at the moment of transition.
-    pub funded_amount: i128,
-    /// Configured funding target at transition time.
-    pub funding_target: i128,
-    /// Ledger timestamp at which the transition occurred.
-    pub ledger_timestamp: u64,
-    /// Short symbol identifying the entrypoint that caused the transition:
-    /// `tgt_lower` (update_funding_target).
-    pub trigger: Symbol,
-}
-
-#[contractevent]
-pub struct EscrowSettled {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub funded_amount: i128,
-    pub yield_bps: i64,
-    pub maturity: u64,
-    /// Ledger timestamp at which the settlement occurred.
-    pub settled_at_ledger_timestamp: u64,
-    /// Nominal base-yield pool (principal + coupon) at settlement time.
-    /// The exact aggregate claim liability, including minimum-coupon rounding, is returned by
-    /// [`StarfundEscrow::get_settlement_pool`].
-    pub settle_pool: i128,
-}
-
-#[contractevent]
-pub struct MaturityUpdatedEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_maturity: u64,
-    pub new_maturity: u64,
-}
-
-#[contractevent]
-pub struct ProtocolFeeUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_fee_bps: i64,
-    pub new_fee_bps: i64,
-}
-
-/// Emitted by [`StarfundEscrow::update_yield_bps`] when the base yield rate is changed.
-///
-/// # Fields
-/// - `name`: hardcoded `yld_upd` symbol.
-/// - `invoice_id`: escrow invoice identifier.
-/// - `old_yield_bps`: prior base yield in basis points.
-/// - `new_yield_bps`: new base yield in basis points after the update.
-#[contractevent]
-pub struct YieldBpsUpdatedEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_yield_bps: i64,
-    pub new_yield_bps: i64,
-}
-
-/// Emitted by [`StarfundEscrow::set_storage_limit`] when the storage TTL limit is updated.
-#[contractevent]
-pub struct StorageLimitUpdatedEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_limit: u32,
-    pub new_limit: u32,
-}
-
-#[contractevent]
-pub struct AdminAcceptedEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub prior_admin: Address,
-    pub new_admin: Address,
-}
-
-#[contractevent]
-pub struct AdminProposedEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub current_admin: Address,
-    pub pending_admin: Address,
-}
-
-/// Emitted by [`StarfundEscrow::propose_admin`] when a different pending admin proposal is
-/// replaced before it is accepted or cancelled.
-///
-/// Indexers can distinguish a true supersede from a first-time proposal without inferring it from
-/// storage diffs.
-#[contractevent]
-pub struct AdminProposalSuperseded {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub previous_pending: Address,
-    pub new_pending: Address,
-}
-
-/// Emitted by [`StarfundEscrow::recover_admin`] when the current admin clears an
-/// expired, abandoned admin-transfer proposal after the proposal timelock.
-#[contractevent]
-pub struct AdminRecoveredEvent {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub current_admin: Address,
-    pub abandoned_pending: Address,
-    pub reason: String,
-}
-
-/// Emitted by [`StarfundEscrow::transfer_admin`] (the deprecated one-step
-/// admin transfer shim) so indexers and operators can flag integrators
-/// still using the legacy single-step path.
-///
-/// # Fields
-/// - `name`: hardcoded `depr_xfer` symbol.
-/// - `invoice_id`: escrow invoice identifier.
-/// - `proposed_address`: the address that was passed through the deprecated shim.
-#[contractevent]
-pub struct DeprecatedTransferAdminUsed {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub proposed_address: Address,
-}
-
-#[contractevent]
-pub struct FundingTargetUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_target: i128,
-    pub new_target: i128,
-}
-
-#[contractevent]
-pub struct FundingDeadlineUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_deadline: Option<u64>,
-    pub new_deadline: Option<u64>,
-}
-
-/// Emitted by [\StarfundEscrow::extend_funding_deadline\] when the admin pushes the
-/// funding deadline forward while the escrow is open.
-#[contractevent]
-pub struct FundingDeadlineExtended {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_deadline: u64,
-    pub new_deadline: u64,
-}
-
-#[contractevent]
-pub struct LegalHoldChanged {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// `1` = hold enabled, `0` = cleared.
-    pub active: u32,
-}
-
-/// Emitted by [`StarfundEscrow::set_paused`] whenever the operational pause flag is written
-/// (activated or cleared). Independent of [`LegalHoldChanged`]: this signals the lightweight
-/// incident-response switch, not the compliance hold.
-///
-/// Carries the typed [`PauseScope`] and [`PauseReason`] so indexers can explain **why** an
-/// operation is blocked and **which** flows are affected (the default `name` topic is
-/// `symbol_short!("paused")`). On clear (`active == 0`) the `scope`/`reason` fields report the
-/// scope/reason of the pause that was actually lifted.
-#[contractevent]
-pub struct PausedChanged {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// `1` = pause enabled, `0` = cleared.
-    pub active: u32,
-    /// Which flows the pause blocks (or, on clear, which scope was lifted).
-    pub scope: PauseScope,
-    /// Why the pause was applied (or, on clear, the reason of the lifted pause).
-    pub reason: PauseReason,
-}
-
-/// Emitted by [`StarfundEscrow::set_pause_max_duration`] whenever the configured auto-expiry
-/// duration for [`DataKey::Paused`] changes.
-#[contractevent]
-pub struct PauseMaxDurationUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_value: u64,
-    pub new_value: u64,
-}
-
-/// Emitted by [`StarfundEscrow::set_pause_rate_limit`] whenever the pause-toggle rate limit
-/// or its window changes.
-#[contractevent]
-pub struct PauseRateLimitUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_limit: u32,
-    pub new_limit: u32,
-    pub old_window_secs: u64,
-    pub new_window_secs: u64,
-}
-
-#[contractevent]
-pub struct LegalHoldClearRequested {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// Inclusive ledger timestamp when clearing may occur.
-    pub clearable_at: u64,
-}
-
-#[allow(dead_code)]
-#[contractevent]
-/// NOTE: Defined but never emitted ΓÇö no `update_legal_hold_clear_delay` setter
-/// exists yet.  Marked as dead code; remove or wire up when the feature is added.
-pub struct LegalHoldClearDelayUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_delay: u64,
-    pub new_delay: u64,
-}
-
-/// SME collateral commitment metadata recorded.
-///
-/// This event is emitted when [`DataKey::SmeCollateralPledge`] is written or replaced by the SME.
-/// It acts as a metadata-update signal and is not proof of custody, lien, encumbrance, asset control,
-/// or token movement. The event intentionally omits token contract, custodian, and transfer-receipt
-/// fields so consumers do not treat it as an on-chain encumbrance.
-///
-/// # Fields
-/// - `name`: Hardcoded `coll_rec` symbol.
-/// - `invoice_id`: Symbol representation of the invoice.
-/// - `amount`: Newly recorded positive collateral amount.
-/// - `prior_amount`: Prior recorded collateral amount (or `0` if none existed).
-#[contractevent]
-pub struct CollateralRecordedEvt {
-    #[topic]
-    pub name: Symbol,
-    /// Invoice whose SME-reported metadata was updated.
-    pub invoice_id: Symbol,
-    /// SME-reported off-chain asset symbol (identity required for historical reconstruction).
-    pub asset: Symbol,
-    /// SME-reported amount in the off-chain asset's own units; not a locked token balance.
-    pub amount: i128,
-    /// Prior recorded amount, or 0 if no prior commitment existed.
-    pub prior_amount: i128,
-}
-
-/// Emitted when the SME clears the stored metadata-only collateral commitment.
-///
-/// This event is the removal-side counterpart to [`CollateralRecordedEvt`]. It
-/// copies the stored commitment fields before deletion so off-chain indexers can
-/// reconstruct which SME-reported asset record was retired without polling
-/// storage after the mutation. Exactly one `coll_clr` event is published per
-/// successful clear ΓÇö do not emit a second event with the same topic.
-///
-/// # Fields
-/// - `name`: Hardcoded `coll_clr` symbol.
-/// - `invoice_id`: Symbol representation of the invoice.
-/// - `asset`: Cleared SME-reported off-chain asset symbol.
-/// - `amount`: Cleared SME-reported amount.
-/// - `recorded_at`: Ledger timestamp from the original commitment record.
-#[contractevent]
-pub struct CollateralClearedEvt {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// SME-reported off-chain asset symbol that was cleared from storage.
-    pub asset: Symbol,
-    /// SME-reported amount that was cleared from storage.
-    pub amount: i128,
-    /// Ledger timestamp from the original recorded commitment.
-    pub recorded_at: u64,
-}
-
-#[contractevent]
-pub struct SmeWithdrew {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// Net principal transferred to the SME `recipient` (`funded_amount - fee`).
-    pub amount: i128,
-    pub recipient: Address,
-    /// Protocol fee routed to [`DataKey::Treasury`] (`0` when `protocol_fee_bps == 0`).
-    pub fee: i128,
-}
-
-#[contractevent]
-pub struct InvestorPayoutClaimed {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub investor: Address,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// Gross payout transferred to the investor in the funding token.
-    pub payout: i128,
-    /// Investor's effective yield in basis points (from stored position).
-    pub effective_yield_bps: u32,
-    /// Original commitment duration in seconds (from stored position).
-    pub commitment_lock_secs: u64,
-}
-
-#[contractevent]
-pub struct FeeScheduleSubmitted {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub schedule: FeeSchedule,
-}
-
-#[contractevent]
-pub struct FeeScheduleActivated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub schedule: FeeSchedule,
-    pub previous: Option<FeeSchedule>,
-}
-
-#[contractevent]
-pub struct FundingCancelled {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub funded_amount: i128,
-}
-
-#[contractevent]
-pub struct InvestorRefundedEvt {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub investor: Address,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub amount: i128,
-}
-
-/// Emitted after a successful [`StarfundEscrow::unfund`] call.
-///
-/// The investor partially or fully exits their principal position while the escrow
-/// remains open (status 0). Carries the withdrawal amount, the investor's remaining
-/// contribution, the escrow's updated `funded_amount`, and the ledger timestamp.
-#[contractevent]
-pub struct EscrowUnfunded {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub investor: Address,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// Amount withdrawn in this call.
-    pub amount: i128,
-    /// Investor's remaining contribution after this withdrawal.
-    pub remaining_contribution: i128,
-    /// Escrow's total funded_amount after this withdrawal.
-    pub new_funded_amount: i128,
-    /// Ledger timestamp at which the withdrawal occurred.
-    pub timestamp: u64,
-}
-
-#[contractevent]
-pub struct RegistryRefRebound {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    /// New registry hint; `None` clears the stored value.
-    pub registry: Option<Address>,
-}
-
-/// Emitted after a successful [`StarfundEscrow::sweep_terminal_dust`] transfer.
-///
-/// Carries the **effective** swept amount (after balance and liability-floor capping),
-/// the treasury recipient, the funding token, and the invoice id for indexer reconciliation.
-#[contractevent]
-pub struct TreasuryDustSwept {
-    #[topic]
-    pub name: Symbol,
-    pub invoice_id: Symbol,
-    /// Immutable treasury address that received the sweep.
-    pub recipient: Address,
-    pub token: Address,
-    pub amount: i128,
-    pub remaining_balance: i128,
-}
-
-#[contractevent]
-pub struct PrimaryAttestationBound {
-    #[topic]
-    pub name: Symbol,
-    pub invoice_id: Symbol,
-    pub digest: BytesN<32>,
-}
-
-#[contractevent]
-pub struct AttestationDigestAppended {
-    #[topic]
-    pub name: Symbol,
-    pub invoice_id: Symbol,
-    pub index: u32,
-    pub digest: BytesN<32>,
-}
-
-#[contractevent]
-pub struct AttestationDigestRevoked {
-    #[topic]
-    pub name: Symbol,
-    pub invoice_id: Symbol,
-    pub index: u32,
-}
-
-#[contractevent]
-pub struct AttestationDigestUnrevoked {
-    #[topic]
-    pub name: Symbol,
-    pub invoice_id: Symbol,
-    pub index: u32,
-}
-
-#[contractevent]
-pub struct MaturityMaxHorizonUpdated {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_horizon: u64,
-    pub new_horizon: u64,
-}
-
-/// Emitted by [`StarfundEscrow::raise_maturity_max_horizon`] when the maturity ceiling is
-/// monotonically raised. Carries the `invoice_id` and the old/new horizon values.
-#[contractevent]
-pub struct MaturityMaxHorizonRaised {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_horizon: u64,
-    pub new_horizon: u64,
-}
-
-/// Emitted by [`StarfundEscrow::lower_maturity_max_horizon`] after a safe horizon reduction.
-#[contractevent]
-pub struct MaturityMaxHorizonLowered {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub old_horizon: u64,
-    pub new_horizon: u64,
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AllowlistMetadata {
+    pub schema_version: u32,
+    pub is_active: bool,
+    pub allowlisted_count: u32,
 }
 
 /// Digest entry with revocation status returned by `get_attestation_digest_at`.
@@ -3177,6 +2367,7 @@ pub struct AttestationDigestInfo {
 pub struct AllowlistEnabledChanged {
     #[topic]
     pub name: Symbol,
+    #[topic]
     pub invoice_id: Symbol,
     /// `1` = enabled, `0` = disabled.
     pub active: u32,
@@ -3186,27 +2377,11 @@ pub struct AllowlistEnabledChanged {
 pub struct InvestorAllowlistChanged {
     #[topic]
     pub name: Symbol,
+    #[topic]
     pub invoice_id: Symbol,
     pub investor: Address,
     /// `1` = allowed, `0` = blocked.
     pub allowed: u32,
-}
-
-#[contractevent]
-pub struct AllowlistStateChanged {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
-    pub total_count: u32,
-}
-
-#[contractevent]
-pub struct LegalHoldClearCancelled {
-    #[topic]
-    pub name: Symbol,
-    #[topic]
-    pub invoice_id: Symbol,
 }
 
 /// Emitted by [`StarfundEscrow::upgrade`] immediately before the WASM is replaced.
@@ -3273,29 +2448,10 @@ fn validate_invoice_id_string(env: &Env, invoice_id: &String) -> Symbol {
 
 #[contractimpl]
 impl StarfundEscrow {
-    /// Shared paginated-window helper used by the read views for investors and attestation logs.
-    ///
-    /// Returns `Some((start, end))` for a valid window where `start < len` and `limit > 0`,
-    /// clamped by both the caller's requested max size (`limit`) and the collection length.
-    /// Returns `None` when the collection is empty or the requested start index is already at or
-    /// beyond the end of the collection.
-    pub fn paginate_window(start: u32, limit: u32, ceiling: u32, len: u32) -> Option<(u32, u32)> {
-        if len == 0 || limit == 0 || start >= len {
-            return None;
-        }
-        let effective_limit = limit.min(ceiling);
-        let end = start.saturating_add(effective_limit).min(len);
-        if end <= start {
-            return None;
-        }
-        Some((start, end))
-    }
-
     /// Admin-authorized submission of a new pending fee schedule.
     ///
     /// The schedule must be in-bounds and its activation ledger must lie strictly
-    /// in the future. Duplicate pending schedules are idempotent. A new pending
-    /// schedule emits [`FeeScheduleSubmitted`].
+    /// in the future. Duplicate pending schedules are idempotent.
     pub fn submit_fee_schedule(env: Env, schedule: FeeSchedule) {
         let escrow: InvoiceEscrow = env
             .storage()
@@ -3303,10 +2459,6 @@ impl StarfundEscrow {
             .get(&DataKey::Escrow)
             .unwrap_or_else(|| panic_with_error!(&env, FeeScheduleError::NotInitialized));
         escrow.admin.require_auth();
-
-        if escrow.status != 0 {
-            panic_with_error!(&env, FeeScheduleError::EscrowNotOpen);
-        }
 
         if schedule.min_fee_bps > schedule.fee_bps
             || schedule.fee_bps > schedule.max_fee_bps
@@ -3336,19 +2488,12 @@ impl StarfundEscrow {
         env.storage()
             .instance()
             .set(&FeeScheduleStorageKey::Pending, &schedule);
-        FeeScheduleSubmitted {
-            name: symbol_short!("fee_sub"),
-            invoice_id: escrow.invoice_id,
-            schedule,
-        }
-        .publish(&env);
     }
 
     /// Promotes a pending schedule to active when its activation ledger is reached.
     ///
     /// This is intentionally callable by anyone; it only applies a previously
-    /// admin-authorized schedule and records the previous active schedule. A
-    /// promotion emits [`FeeScheduleActivated`].
+    /// admin-authorized schedule and records the previous active schedule.
     pub fn activate_fee_schedule(env: Env) -> bool {
         let current_ledger = env.ledger().sequence();
         let pending: Option<FeeSchedule> = env
@@ -3362,27 +2507,12 @@ impl StarfundEscrow {
                 env.storage()
                     .instance()
                     .set(&FeeScheduleStorageKey::Active, &p);
-                // Clone previous before destructuring to retain it for the event (issue #433).
-                let previous_for_event = previous.clone();
-                if let Some(prev_schedule) = previous {
-                    env.storage()
-                        .instance()
-                        .set(&FeeScheduleStorageKey::Previous, &prev_schedule);
-                } else {
-                    env.storage()
-                        .instance()
-                        .remove(&FeeScheduleStorageKey::Previous);
-                }
+                env.storage()
+                    .instance()
+                    .set(&FeeScheduleStorageKey::Previous, &previous);
                 env.storage()
                     .instance()
                     .remove(&FeeScheduleStorageKey::Pending);
-                FeeScheduleActivated {
-                    name: symbol_short!("fee_act"),
-                    invoice_id: Self::get_escrow(env.clone()).invoice_id,
-                    schedule: p,
-                    previous: previous_for_event,
-                }
-                .publish(&env);
                 return true;
             }
         }
@@ -3398,9 +2528,8 @@ impl StarfundEscrow {
     /// returned here is for governance and off-chain accounting purposes only.
     ///
     /// **Actual fees applied:**
-    /// - `withdraw()` uses the current `DataKey::ProtocolFeeBps`, as set at `init` and
-    ///   optionally updated afterward (while the escrow is `Open`) via `set_protocol_fee_bps`.
-    /// - `release()` applies the same `DataKey::ProtocolFeeBps` value.
+    /// - `withdraw()` uses the immutable `DataKey::ProtocolFeeBps` set at `init` time.
+    /// - `release()` applies the same immutable protocol fee from `DataKey::ProtocolFeeBps`.
     /// - Neither endpoint reads or respects `FeeScheduleStorageKey::Active`.
     ///
     /// External auditors must not assume fees are governed by this dynamic schedule.
@@ -3557,7 +2686,7 @@ impl StarfundEscrow {
                     .get(&DataKey::PausedAt)
                     .unwrap_or(0);
                 Some(PauseState {
-                    scope: PauseScope::All,
+                    active: 1,                    scope: PauseScope::All,
                     reason: PauseReason::Incident,
                     activated_at,
                 })
@@ -3707,10 +2836,7 @@ impl StarfundEscrow {
         let n = tiers.len();
         for i in 0..n {
             let t = tiers.get(i).unwrap();
-            if committed_lock_secs < t.min_lock_secs {
-                continue;
-            }
-            if t.yield_bps > best {
+            if committed_lock_secs >= t.min_lock_secs && t.yield_bps > best {
                 best = t.yield_bps;
                 best_lock = t.min_lock_secs;
             }
@@ -3719,30 +2845,6 @@ impl StarfundEscrow {
             effective_yield_bps: best,
             matched_lock_secs: best_lock,
         }
-    }
-
-    fn commitment_claim_not_before(
-        env: &Env,
-        escrow: &InvoiceEscrow,
-        committed_lock_secs: u64,
-    ) -> u64 {
-        if committed_lock_secs == 0 {
-            return 0;
-        }
-
-        let claim_not_before = env
-            .ledger()
-            .timestamp()
-            .checked_add(committed_lock_secs)
-            .unwrap_or_else(|| fail(env, EscrowError::InvestorClaimTimeOverflow));
-        if escrow.maturity > 0 {
-            ensure(
-                env,
-                claim_not_before <= escrow.maturity,
-                EscrowError::CommitmentLockExceedsMaturity,
-            );
-        }
-        claim_not_before
     }
 
     /// Initialize escrow. `funding_target` defaults to `amount`.
@@ -3785,8 +2887,7 @@ impl StarfundEscrow {
     ///
     /// # Errors
     /// Emits typed [`EscrowError`] codes for invalid amounts, yield bounds, invoice id validation,
-    /// duplicate initialization, malformed optional caps, invalid tier configuration, and a
-    /// configured token-decimal scale that differs from the funding token's declared decimals.
+    /// duplicate initialization, malformed optional caps, and invalid tier configuration.
     pub fn init(
         env: Env,
         admin: Address,
@@ -3811,11 +2912,6 @@ impl StarfundEscrow {
     ) -> InvoiceEscrow {
         admin.require_auth();
 
-        ensure(
-            &env,
-            admin != sme_address && admin != treasury && sme_address != treasury,
-            EscrowError::RoleAddressesMustBeDistinct,
-        );
         ensure(&env, amount > 0, EscrowError::AmountMustBePositive);
         ensure(
             &env,
@@ -3854,7 +2950,9 @@ impl StarfundEscrow {
             &env,
             funding_token != contract_address
                 && sme_address != contract_address
-                && treasury != contract_address,
+                && treasury != contract_address
+                && admin != contract_address
+                && registry.as_ref() != Some(&contract_address),
             EscrowError::InitAddressIsContract,
         );
 
@@ -3872,6 +2970,11 @@ impl StarfundEscrow {
                     deadline < maturity,
                     EscrowError::FundingDeadlineAtOrAfterMaturity,
                 );
+                ensure(
+                    &env,
+                    maturity.saturating_sub(deadline) >= MIN_MATURITY_AFTER_FUNDING_DEADLINE_SECS,
+                    EscrowError::MaturityTooCloseToFundingDeadline,
+                );
             }
         }
 
@@ -3886,33 +2989,26 @@ impl StarfundEscrow {
 
         if let Some(cap) = max_per_investor {
             ensure(&env, cap > 0, EscrowError::MaxPerInvestorNotPositive);
-            ensure(
-                &env,
-                cap <= amount,
-                EscrowError::MaxPerInvestorExceedsAmount,
-            );
-        }
-
-        if let (Some(minimum), Some(cap)) = (min_contribution, max_per_investor) {
-            ensure(
-                &env,
-                minimum <= cap,
-                EscrowError::MinContributionExceedsMaxPerInvestor,
-            );
         }
 
         if let Some(cap) = max_unique_investors {
             ensure(&env, cap > 0, EscrowError::MaxUniqueInvestorsNotPositive);
+            ensure(
+                &env,
+                cap <= SUPPORTED_MAX_UNIQUE_INVESTORS,
+                EscrowError::MaxUniqueInvestorsExceedsSupported,
+            );
+        }
+
+        if let Some(delay) = legal_hold_clear_delay {
+            ensure(
+                &env,
+                delay <= MAX_LEGAL_HOLD_CLEAR_DELAY_SECS,
+                EscrowError::LegalHoldClearDelayExceedsMax,
+            );
         }
 
         let invoice_sym = validate_invoice_id_string(&env, &invoice_id);
-        if let Some(decimals) = token_decimals {
-            ensure(
-                &env,
-                TokenClient::new(&env, &funding_token).decimals() == decimals,
-                EscrowError::FundingTokenDecimalsMismatch,
-            );
-        }
 
         env.storage()
             .instance()
@@ -3999,6 +3095,7 @@ impl StarfundEscrow {
             amount,
             funding_target: amount,
             funded_amount: 0,
+            settle_pool: 0,
             yield_bps,
             maturity,
             status: 0,
@@ -4007,6 +3104,7 @@ impl StarfundEscrow {
 
         env.storage().instance().set(&DataKey::Escrow, &escrow);
 
+        let has_maturity_lock = maturity != 0;
         EscrowInitialized {
             name: symbol_short!("escrow_ii"),
             escrow: Self::get_escrow(env.clone()),
@@ -4061,12 +3159,11 @@ impl StarfundEscrow {
     /// as an authority boundary in on-chain logic.
     ///
     /// # Authorization
-    /// Requires the signature of the current [`InvoiceEscrow::admin`] and the current admin
-    /// nonce. A successful rebind consumes `expected_nonce`.
+    /// Requires the signature of the current [`InvoiceEscrow::admin`].
     ///
     /// # Events
     /// Emits [`RegistryRefRebound`] with the new value (`Some(addr)` or `None` to clear).
-    pub fn rebind_registry_ref(env: Env, registry: Option<Address>, expected_nonce: u32) {
+    pub fn rebind_registry_ref(env: Env, registry: Option<Address>) {
         let escrow = Self::load_escrow_require_admin(&env);
 
         // Prevent changing off-chain reference data after any principal has been recorded.
@@ -4076,13 +3173,11 @@ impl StarfundEscrow {
             EscrowError::RegistryImmutableAfterFunding,
         );
 
-        Self::consume_admin_nonce(&env, expected_nonce);
-
-        match registry.as_ref() {
-            Some(registry_ref) => {
+        match registry.clone() {
+            Some(_) => {
                 env.storage()
                     .instance()
-                    .set(&DataKey::RegistryRef, registry_ref);
+                    .set(&DataKey::RegistryRef, &registry);
             }
             None => {
                 env.storage().instance().remove(&DataKey::RegistryRef);
@@ -4090,7 +3185,7 @@ impl StarfundEscrow {
         }
 
         RegistryRefRebound {
-            name: symbol_short!("reg_rebd"),
+            name: Symbol::new(&env, "reg_rebind"),
             invoice_id: escrow.invoice_id,
             registry,
         }
@@ -4101,8 +3196,8 @@ impl StarfundEscrow {
     ///
     /// Convenience wrapper around `rebind_registry_ref` with `None`.
     /// Emits the same `RegistryRefRebound` event with `registry = None`.
-    pub fn clear_registry_ref(env: Env, expected_nonce: u32) {
-        Self::rebind_registry_ref(env, None, expected_nonce);
+    pub fn clear_registry_ref(env: Env) {
+        Self::rebind_registry_ref(env, None);
     }
 
     /// Returns the optional pending admin address waiting for [`StarfundEscrow::accept_admin`],
@@ -4158,9 +3253,9 @@ impl StarfundEscrow {
     /// be swept as dust.
     ///
     /// # Liability floor invariant
-    /// In **withdrawn** (status 3) and **cancelled** (status 4) escrows, the sweep is
-    /// rejected if it would reduce the contract's token balance below the amount not yet
-    /// distributed:
+    /// In **cancelled** (status 4) escrows, the sweep is rejected if it would reduce the
+    /// contract's token balance below the amount still owed to investors who have not yet
+    /// called [`StarfundEscrow::refund`]:
     ///
     /// ```text
     /// outstanding = funded_amount - distributed_principal
@@ -4168,12 +3263,11 @@ impl StarfundEscrow {
     /// ```
     ///
     /// `distributed_principal` ([`DataKey::DistributedPrincipal`]) is incremented atomically
-    /// by [`StarfundEscrow::release`], [`StarfundEscrow::withdraw`], and
-    /// [`StarfundEscrow::refund`] as funds are distributed. This makes the invariant computable
-    /// on-chain without iterating over all investor addresses.
+    /// by [`StarfundEscrow::refund`] each time an investor's principal is returned. This makes
+    /// the invariant computable on-chain without iterating over all investor addresses.
     ///
-    /// In **settled** (2), payouts use the investor-claim path and this principal floor does
-    /// not apply.
+    /// In **settled** (2) and **withdrawn** (3) states, disbursement is off-chain and this
+    /// floor does not apply.
     ///
     /// # Authorization
     /// The configured **treasury** account must authorize this call; the admin cannot sweep unless
@@ -4196,7 +3290,7 @@ impl StarfundEscrow {
         );
 
         // env.clone(): env is used again after this call for treasury/token reads and publish.
-        let escrow = Self::get_escrow(env.clone());
+        let mut escrow = Self::get_escrow(env.clone());
         ensure(
             &env,
             is_terminal_status(escrow.status),
@@ -4215,31 +3309,23 @@ impl StarfundEscrow {
         let sweep_amt = amount.min(balance);
         ensure(&env, sweep_amt > 0, EscrowError::EffectiveSweepAmountZero);
 
-        // Liability floor: sweep must not reduce the balance below the amount owed to investors.
+        // Liability floor (cancelled escrows only): sweep must not reduce the balance below
+        // principal still owed to investors who have not yet called refund().
         //
-        // In settled (2) state: liability includes yield coupon (settle_pool), and payouts
-        // are off-chain via claim_investor_payout, which increments distributed_principal.
+        // In settled (2) and withdrawn (3) states, disbursement is off-chain and
+        // distributed_principal stays 0, so the floor is not applicable there.
+        // In cancelled (4) state, refund() is the on-chain redemption path and increments
+        // distributed_principal atomically, making the invariant computable here.
         //
-        // In withdrawn (3) state: disbursement is off-chain and distributed_principal stays 0,
-        // so there is no on-chain outstanding liability to protect.
-        //
-        // In cancelled (4) state: refund() is the on-chain redemption path and increments
-        // distributed_principal atomically. Liability is the original funded_amount.
-        //
-        // outstanding = liability_base - distributed_principal
+        // outstanding = funded_amount - distributed_principal
         // Invariant: balance - sweep_amt >= outstanding
-        if escrow.status == 2 || escrow.status == 4 {
+        if escrow.status == 4 {
             let distributed: i128 = env
                 .storage()
                 .instance()
                 .get(&DataKey::DistributedPrincipal)
                 .unwrap_or(0);
-            let liability_base = if escrow.status == 2 {
-                escrow.settle_pool
-            } else {
-                escrow.funded_amount
-            };
-            let outstanding = liability_base.saturating_sub(distributed);
+            let outstanding = escrow.funded_amount.saturating_sub(distributed);
             // sweep_amt <= balance (from amount.min(balance) above), so this subtraction is safe.
             let balance_after_sweep = balance - sweep_amt;
             ensure(
@@ -4322,11 +3408,7 @@ impl StarfundEscrow {
     /// | Dispute active | [`EscrowError::DisputeBlocksBeneficiaryRotation`] |
     /// | Escrow not open or funded | [`EscrowError::RotationNotOpen`] |
     /// | `new_sme_address == current SME` | [`EscrowError::NewSmeSameAsCurrent`] |
-    pub fn rotate_beneficiary(
-        env: Env,
-        new_sme_address: Address,
-        expected_nonce: u32,
-    ) -> InvoiceEscrow {
+    pub fn rotate_beneficiary(env: Env, new_sme_address: Address, expected_nonce: u32) -> InvoiceEscrow {
         // Legal-hold gate (read-only).
         guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksBeneficiaryRotation);
         // Operational pause gate (read-only): any active pause freezes admin
@@ -4414,8 +3496,9 @@ impl StarfundEscrow {
     /// | Escrow not open or funded | [`EscrowError::PayerRotationNotOpen`] |
     /// | Funding has commenced (`funded_amount > 0`) | [`EscrowError::PayerImmutableAfterFunding`] |
     /// | `new_payer == current payer` | [`EscrowError::NewPayerSameAsCurrent`] |
+    /// | `new_payer` equals the SME or treasury | [`EscrowError::RoleAddressesMustBeDistinct`] |
     pub fn rotate_payer(env: Env, new_payer: Address, expected_nonce: u32) -> InvoiceEscrow {
-        Self::guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksPayerRotation);
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksPayerRotation);
         guard_not_paused(
             &env,
             EscrowError::PausedBlocksPayerRotation,
@@ -4445,9 +3528,12 @@ impl StarfundEscrow {
             EscrowError::NewPayerSameAsCurrent,
         );
 
+        // Preserve the init-time role separation: the new payer must not collide with
+        // the SME or treasury.
+        Self::ensure_admin_candidate_distinct_from_roles(&env, &escrow, &new_payer);
+
         escrow.payer.require_auth();
         escrow.admin.require_auth();
-        new_payer.require_auth();
         Self::consume_admin_nonce(&env, expected_nonce);
 
         let prior_payer = escrow.payer.clone();
@@ -4462,6 +3548,36 @@ impl StarfundEscrow {
         }
         .publish(&env);
 
+        escrow
+    }
+
+    /// Reject `candidate` if it collides with the escrow's SME or the bound treasury.
+    ///
+    /// Shared role-distinctness check: `init` enforces that admin, SME and treasury are
+    /// pairwise distinct ([`EscrowError::RoleAddressesMustBeDistinct`]); role rotations
+    /// reuse this helper so they cannot reintroduce a collision.
+    fn ensure_admin_candidate_distinct_from_roles(
+        env: &Env,
+        escrow: &InvoiceEscrow,
+        candidate: &Address,
+    ) {
+        let treasury = Self::treasury_or_fail(env);
+        ensure(
+            env,
+            *candidate != escrow.sme_address && *candidate != treasury,
+            EscrowError::RoleAddressesMustBeDistinct,
+        );
+    }
+
+    /// Load the current escrow and require payer authorization in one step.
+    #[allow(dead_code)]
+    fn load_escrow_require_payer(env: &Env) -> InvoiceEscrow {
+        let escrow: InvoiceEscrow = env
+            .storage()
+            .instance()
+            .get(&DataKey::Escrow)
+            .unwrap_or_else(|| fail(env, EscrowError::EscrowNotInitialized));
+        escrow.payer.require_auth();
         escrow
     }
 
@@ -4493,6 +3609,41 @@ impl StarfundEscrow {
         escrow
     }
 
+    /// Validate that a proposed or accepting admin candidate does not collide with
+    /// the escrow contract's own address or any distinct operational role
+    /// (`sme_address`, `payer`, or [`DataKey::Treasury`]).
+    ///
+    /// Shared by [`StarfundEscrow::propose_admin`] and [`StarfundEscrow::accept_admin`]
+    /// so role separation enforced at `init` holds across two-step admin handovers and
+    /// intervening role rotations.
+    fn ensure_admin_candidate_distinct_from_roles(
+        env: &Env,
+        escrow: &InvoiceEscrow,
+        candidate: &Address,
+    ) {
+        ensure(
+            env,
+            *candidate != env.current_contract_address(),
+            EscrowError::ProposedAdminIsContractAddress,
+        );
+        ensure(
+            env,
+            *candidate != escrow.sme_address && *candidate != escrow.payer,
+            EscrowError::RoleAddressesMustBeDistinct,
+        );
+        if let Some(treasury) = env
+            .storage()
+            .instance()
+            .get::<DataKey, Address>(&DataKey::Treasury)
+        {
+            ensure(
+                env,
+                *candidate != treasury,
+                EscrowError::RoleAddressesMustBeDistinct,
+            );
+        }
+    }
+
     /// Validate and atomically consume the admin nonce for replay protection.
     ///
     /// Reads the current expected nonce from [`DataKey::AdminNonce`], checks that it
@@ -4512,14 +3663,10 @@ impl StarfundEscrow {
             .instance()
             .get(&DataKey::AdminNonce)
             .unwrap_or(0);
-        ensure(
-            env,
-            current == expected_nonce,
-            EscrowError::AdminNonceMismatch,
-        );
-        let next = current
-            .checked_add(1)
-            .unwrap_or_else(|| fail(env, EscrowError::AdminNonceMismatch));
+        ensure(env, current == expected_nonce, EscrowError::AdminNonceMismatch);
+        let next = current.checked_add(1).unwrap_or_else(|| {
+            fail(env, EscrowError::AdminNonceMismatch)
+        });
         env.storage().instance().set(&DataKey::AdminNonce, &next);
     }
 
@@ -4619,19 +3766,13 @@ impl StarfundEscrow {
     /// even after resolution so audits can reconstruct the timeline without replaying off-chain
     /// events. The contract does not expose a "release while disputed" shortcut. Any value-moving
     /// entrypoint must check `DataKey::DisputeActive` before transferring tokens or changing state.
-    pub fn open_dispute(env: Env, caller: Address, expected_nonce: u32) {
+    pub fn open_dispute(env: Env, caller: Address) {
         let escrow = Self::load_escrow_require_admin(&env);
         caller.require_auth();
         ensure(
             &env,
             caller == escrow.admin,
             EscrowError::DisputeOpenUnauthorized,
-        );
-        Self::consume_admin_nonce(&env, expected_nonce);
-        ensure(
-            &env,
-            escrow.status <= 2,
-            EscrowError::DisputeEscrowTerminated,
         );
         ensure(
             &env,
@@ -4657,7 +3798,7 @@ impl StarfundEscrow {
     }
 
     /// Admin-only dispute resolution: close the dispute while preserving the original record.
-    pub fn close_dispute(env: Env, caller: Address, resolved: bool, expected_nonce: u32) {
+    pub fn close_dispute(env: Env, caller: Address, resolved: bool) {
         let escrow = Self::load_escrow_require_admin(&env);
         caller.require_auth();
         ensure(
@@ -4665,7 +3806,6 @@ impl StarfundEscrow {
             caller == escrow.admin,
             EscrowError::DisputeCloseUnauthorized,
         );
-        Self::consume_admin_nonce(&env, expected_nonce);
         ensure(
             &env,
             Self::is_dispute_active(env.clone()),
@@ -4679,24 +3819,21 @@ impl StarfundEscrow {
             .get(&DataKey::DisputeRecord)
             .unwrap_or_else(|| fail(&env, EscrowError::DisputeNotOpen));
 
-        record.state = DisputeState::Resolved;
-        record.resolved_at = Some(env.ledger().timestamp());
-        record.resolved_by = Some(caller);
-        let mut escrow = escrow;
-        escrow.dispute_active = false;
-        env.storage().instance().set(&DataKey::Escrow, &escrow);
-        env.storage()
-            .instance()
-            .set(&DataKey::DisputeRecord, &record);
-        env.storage()
-            .instance()
-            .set(&DataKey::DisputeActive, &false);
-        extend_ttl_for_activity(&env, &escrow, None);
-        DisputeClosedEvt {
-            name: symbol_short!("disp_cl"),
-            record,
+        if resolved {
+            record.state = DisputeState::Resolved;
+            record.resolved_at = Some(env.ledger().timestamp());
+            record.resolved_by = Some(caller.clone());
+            let mut escrow = escrow;
+            escrow.dispute_active = false;
+            env.storage().instance().set(&DataKey::Escrow, &escrow);
+            env.storage()
+                .instance()
+                .set(&DataKey::DisputeRecord, &record);
+            env.storage()
+                .instance()
+                .set(&DataKey::DisputeActive, &false);
+            extend_ttl_for_activity(&env, &escrow, None);
         }
-        .publish(&env);
     }
 
     /// Configured minimum delay between [`StarfundEscrow::request_clear_legal_hold`]
@@ -4739,21 +3876,33 @@ impl StarfundEscrow {
             .unwrap_or(0)
     }
 
+    /// Returns the fee accrual remainder carried between [`StarfundEscrow::release`] and
+    /// [`StarfundEscrow::withdraw`] calls, in `1/10_000` token-unit numerator form (`0..=9_999`).
+    ///
+    /// Each disbursement computes `fee = (amount * fee_bps + remainder) / 10_000` and stores
+    /// `(amount * fee_bps + remainder) % 10_000` back here. The stored value is therefore a
+    /// sub-unit fraction of a token base unit, not a token amount, and it cannot be transferred.
+    ///
+    /// Dust policy: the remainder is never collected as protocol fee and is never paid to the
+    /// SME. After the final release or withdrawal it persists unchanged as a permanent residue,
+    /// bounded below one base unit of fee. Auditors can reconcile fees exactly, in integers:
+    /// `sum(fee paid) * 10_000 + remainder == sum(amount * fee_bps)`.
+    ///
+    /// Reads `0` when unset, including for instances predating [`DataKey::FeeAccrualRemainder`].
+    pub fn get_fee_accrual_remainder(env: Env) -> i128 {
+        env.storage()
+            .instance()
+            .get(&DataKey::FeeAccrualRemainder)
+            .unwrap_or(0)
+    }
+
     /// Admin-only setter for the protocol fee in basis points.
     ///
     /// Valid values are `0..=10_000`. Out-of-range values fail with
     /// [`EscrowError::ProtocolFeeBpsOutOfRange`]. The call requires the current escrow admin to
     /// authorize it and emits [`ProtocolFeeUpdated`] when the stored fee changes.
-    pub fn set_protocol_fee_bps(env: Env, new_fee_bps: i64, expected_nonce: u32) -> i64 {
+    pub fn set_protocol_fee_bps(env: Env, new_fee_bps: i64) -> i64 {
         let escrow = Self::load_escrow_require_admin(&env);
-
-        ensure(
-            &env,
-            escrow.status == 0,
-            EscrowError::ProtocolFeeUpdateNotOpen,
-        );
-
-        Self::consume_admin_nonce(&env, expected_nonce);
 
         ensure(
             &env,
@@ -4803,30 +3952,21 @@ impl StarfundEscrow {
         env.storage().instance().get(&keys::max_per_investor_cap())
     }
 
-    /// Number of indexed investors with a non-zero current contribution.
+    /// Distinct funders counted so far (each address counted once when it first receives principal).
     ///
-    /// Recomputed from the investor index rather than read from the cached counter. This is
-    /// O(n) in the number of indexed investor addresses.
+    /// **Sybil:** this limits distinct **chain accounts**, not real-world persons; Sybil resistance is
+    /// not a goal of this counter.
     pub fn get_unique_funder_count(env: Env) -> u32 {
-        let index: Vec<Address> = env
-            .storage()
+        env.storage()
             .instance()
-            .get(&keys::investor_index())
-            .unwrap_or_else(|| Vec::new(&env));
-        let mut count = 0u32;
-        for investor in index.iter() {
-            if Self::get_persistent_investor_contribution(&env, investor) > 0 {
-                count = count.saturating_add(1);
-            }
-        }
-        count
+            .get(&keys::unique_funder_count())
+            .unwrap_or(0)
     }
 
     /// Bundles multiple read-only values to return a comprehensive summary of the escrow state
     /// in a single host invocation.
     pub fn get_escrow_summary(env: Env) -> EscrowSummary {
         let escrow = Self::get_escrow(env.clone());
-        let status_classification = classify_escrow_status(escrow.status);
         let legal_hold = Self::get_legal_hold(env.clone());
         let funding_close_snapshot_opt = Self::get_funding_close_snapshot(env.clone());
         let unique_funder_count = Self::get_unique_funder_count(env.clone());
@@ -4848,7 +3988,6 @@ impl StarfundEscrow {
 
         EscrowSummary {
             escrow,
-            status_classification,
             has_maturity_lock: Self::has_maturity_lock(env.clone()),
             legal_hold,
             funding_close_snapshot,
@@ -4860,12 +3999,6 @@ impl StarfundEscrow {
             attestation_log_length: attestation_append_log.len(),
             paused: Self::is_paused(env.clone()),
             protocol_fee_bps: Self::get_protocol_fee_bps(env.clone()),
-            dispute_active: Self::is_dispute_active(env.clone()),
-            funding_deadline: Self::get_funding_deadline(env.clone()),
-            token_decimals: env
-                .storage()
-                .instance()
-                .get::<DataKey, u32>(&keys::funding_token_scale()),
         }
     }
 
@@ -4873,13 +4006,21 @@ impl StarfundEscrow {
     /// the call succeeds only while no primary hash exists; use [`StarfundEscrow::append_attestation_digest`]
     /// for an append-only audit trail.
     ///
-    /// **Authorization:** [`InvoiceEscrow::admin`]. **Frontrunning:** whichever binding transaction lands
+    /// **Authorization:** [`InvoiceEscrow::admin`] and the current admin nonce (`expected_nonce`),
+    /// which is consumed on success. **Frontrunning:** whichever binding transaction lands
     /// first wins; observers must read on-chain state (or parse events) after finalityΓÇöthere is no replay lock.
     ///
     /// # Errors
     /// Emits typed [`EscrowError`] codes when the escrow is uninitialized or the primary digest has
     /// already been bound.
-    pub fn bind_primary_attestation_hash(env: Env, digest: BytesN<32>) {
+    pub fn bind_primary_attestation_hash(env: Env, digest: BytesN<32>, expected_nonce: u32) {
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksAttestations);
+        guard_not_paused(
+            &env,
+            EscrowError::PausedBlocksAttestations,
+            PauseEntry::Admin,
+        );
+
         let escrow = Self::load_escrow_require_admin(&env);
         ensure(
             &env,
@@ -4888,6 +4029,7 @@ impl StarfundEscrow {
                 .has(&DataKey::PrimaryAttestationHash),
             EscrowError::PrimaryAttestationAlreadyBound,
         );
+        Self::consume_admin_nonce(&env, expected_nonce);
         env.storage()
             .instance()
             .set(&DataKey::PrimaryAttestationHash, &digest);
@@ -4910,7 +4052,7 @@ impl StarfundEscrow {
     ///
     /// # Errors
     /// Emits typed [`EscrowError`] codes when the escrow is uninitialized or the append log is full.
-    pub fn append_attestation_digest(env: Env, digest: BytesN<32>) {
+    pub fn append_attestation_digest(env: Env, digest: BytesN<32>, expected_nonce: u32) {
         guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksAttestations);
         guard_not_paused(
             &env,
@@ -4926,6 +4068,7 @@ impl StarfundEscrow {
             log.len() < MAX_ATTESTATION_APPEND_ENTRIES,
             EscrowError::AttestationAppendLogCapacityReached,
         );
+        Self::consume_admin_nonce(&env, expected_nonce);
         let idx = log.len();
         log.push_back(digest.clone());
         env.storage()
@@ -4969,23 +4112,10 @@ impl StarfundEscrow {
             .unwrap_or(0)
     }
 
-    fn get_persistent_investor_total_deposited(env: &Env, investor: Address) -> i128 {
-        env.storage()
-            .persistent()
-            .get(&keys::investor_total_deposited(investor.clone()))
-            .unwrap_or_else(|| Self::get_persistent_investor_contribution(env, investor))
-    }
-
     fn set_persistent_investor_contribution(env: &Env, investor: Address, amount: i128) {
         env.storage()
             .persistent()
             .set(&keys::investor_contribution(investor), &amount);
-    }
-
-    fn set_persistent_investor_total_deposited(env: &Env, investor: Address, amount: i128) {
-        env.storage()
-            .persistent()
-            .set(&keys::investor_total_deposited(investor), &amount);
     }
 
     fn get_persistent_investor_effective_yield(env: &Env, investor: Address) -> Option<i64> {
@@ -5011,23 +4141,6 @@ impl StarfundEscrow {
         env.storage()
             .persistent()
             .set(&keys::investor_claim_not_before(investor), &value);
-    }
-
-    fn get_persistent_investor_committed_lock_secs(env: &Env, investor: Address) -> u64 {
-        env.storage()
-            .persistent()
-            .get(&keys::investor_committed_lock_secs(investor))
-            .unwrap_or(0)
-    }
-
-    fn set_persistent_investor_committed_lock_secs(
-        env: &Env,
-        investor: Address,
-        value: u64,
-    ) {
-        env.storage()
-            .persistent()
-            .set(&keys::investor_committed_lock_secs(investor), &value);
     }
 
     fn remove_investor_from_index(env: &Env, investor: &Address) -> bool {
@@ -5061,9 +4174,6 @@ impl StarfundEscrow {
         env.storage()
             .persistent()
             .remove(&keys::investor_claim_not_before(investor.clone()));
-        env.storage()
-            .persistent()
-            .remove(&keys::investor_committed_lock_secs(investor));
     }
 
     fn get_persistent_investor_claimed(env: &Env, investor: Address) -> bool {
@@ -5101,16 +4211,16 @@ impl StarfundEscrow {
     /// legacy contribution fallback when both values are equal. This view makes the
     /// distinction explicit without changing the existing getter:
     ///
-    /// - [`DepositTotalProvenance::Recorded`] ΓÇö the cumulative total key exists; `total`
+    /// - [`DepositTotalProvenance::Recorded`] — the cumulative total key exists; `total`
     ///   is the recorded value.
-    /// - [`DepositTotalProvenance::Fallback`] ΓÇö the cumulative total key is absent but a
+    /// - [`DepositTotalProvenance::Fallback`] — the cumulative total key is absent but a
     ///   positive contribution exists; `total` is that contribution (a lower bound, since
     ///   earlier withdrawals cannot be reconstructed on-chain).
-    /// - [`DepositTotalProvenance::Unknown`] ΓÇö neither key exists; `total` is `0` and the
+    /// - [`DepositTotalProvenance::Unknown`] — neither key exists; `total` is `0` and the
     ///   account has no recorded deposit history.
     ///
     /// Pure read: no auth, no storage writes.
-    pub fn get_total_deposited_with_provenance(env: Env, investor: Address) -> DepositTotalView {
+    pub fn get_deposit_total_view(env: Env, investor: Address) -> DepositTotalView {
         let total_key = keys::investor_total_deposited(investor.clone());
         if let Some(total) = env.storage().persistent().get::<_, i128>(&total_key) {
             return DepositTotalView {
@@ -5252,13 +4362,11 @@ impl StarfundEscrow {
             .get(&DataKey::InvestorIndex)
             .unwrap_or_else(|| Vec::new(&env));
 
-        let len = index.len();
-        if start >= len || limit == 0 {
-            return Vec::new(&env);
-        }
-
-        let actual_limit = limit.min(MAX_INVESTOR_READ_BATCH);
-        let end = (start + actual_limit).min(len);
+        let (start, end) =
+            match Self::paginate_window(start, limit, MAX_INVESTOR_READ_BATCH, index.len()) {
+                Some(w) => w,
+                None => return Vec::new(&env),
+            };
 
         let mut result = Vec::new(&env);
         for i in start..end {
@@ -5276,63 +4384,6 @@ impl StarfundEscrow {
             });
         }
         result
-    }
-
-    /// Companion page view to [`StarfundEscrow::get_funding_records`] that makes the
-    /// pagination continuation **explicit**.
-    ///
-    /// [`StarfundEscrow::get_funding_records`] scans investor-index slots and filters
-    /// out zero-contribution slots, so a page can be empty (or short) before the end of
-    /// the index. Output length alone is therefore not a safe continuation signal.
-    ///
-    /// This view scans index slots starting at `start`, collecting up to `limit`
-    /// (clamped to [`MAX_INVESTOR_READ_BATCH`]) live records, and reports:
-    ///
-    /// - `records` ΓÇö the live [`FundingRecord`]s found in this scan window.
-    /// - `next_offset` ΓÇö the index slot to pass as `start` on the next call.
-    /// - `done` ΓÇö `true` when the end of the investor index has been reached, so no
-    ///   further pages exist. When `done` is `false`, callers must continue from
-    ///   `next_offset` even if `records` is empty.
-    ///
-    /// Concatenating `records` across calls until `done` visits every live record
-    /// exactly once on fixed state. Pure read: no auth, no storage writes.
-    pub fn get_funding_records_page(env: Env, start: u32, limit: u32) -> FundingRecordsPage {
-        let index: Vec<Address> = env
-            .storage()
-            .instance()
-            .get(&DataKey::InvestorIndex)
-            .unwrap_or_else(|| Vec::new(&env));
-
-        let len = index.len();
-        let mut records = Vec::new(&env);
-
-        if start >= len || limit == 0 {
-            return FundingRecordsPage {
-                records,
-                next_offset: len,
-                done: true,
-            };
-        }
-
-        let actual_limit = limit.min(MAX_INVESTOR_READ_BATCH);
-        let mut i = start;
-        while i < len && records.len() < actual_limit {
-            let investor = index.get(i).unwrap();
-            let contribution = Self::get_persistent_investor_contribution(&env, investor.clone());
-            if contribution > 0 {
-                records.push_back(FundingRecord {
-                    investor,
-                    contribution,
-                });
-            }
-            i += 1;
-        }
-
-        FundingRecordsPage {
-            records,
-            next_offset: i,
-            done: i >= len,
-        }
     }
 
     /// Pro-rata denominator captured when the escrow first became **funded**; [`None`] until then.
@@ -5359,12 +4410,6 @@ impl StarfundEscrow {
         env.storage().instance().get(&DataKey::SettledAt)
     }
 
-    /// Returns the ledger timestamp at which `partial_settle` closed funding, or [`None`]
-    /// when funding was not closed through that entrypoint.
-    pub fn get_partial_settled_at(env: Env) -> Option<u64> {
-        env.storage().instance().get(&DataKey::PartialSettledAt)
-    }
-
     /// Effective yield (bps) for this investor after their **first** deposit; later [`StarfundEscrow::fund`]
     /// calls add principal at this rate. Defaults to [`InvoiceEscrow::yield_bps`] when unset (legacy positions).
     ///
@@ -5386,6 +4431,40 @@ impl StarfundEscrow {
     /// Returns `0` for simple-fund and legacy positions without a stored commitment.
     pub fn get_investor_commitment_lock_secs(env: Env, investor: Address) -> u64 {
         Self::get_persistent_investor_committed_lock_secs(&env, investor)
+    }
+
+    /// Combined per-investor read: returns every investor-scoped flag and amount in one call.
+    ///
+    /// Equivalent to calling [`StarfundEscrow::get_contribution`],
+    /// [`StarfundEscrow::get_investor_yield_bps`],
+    /// [`StarfundEscrow::get_investor_claim_not_before`],
+    /// [`StarfundEscrow::get_investor_commitment_lock_secs`],
+    /// [`StarfundEscrow::is_investor_refunded`] and the claimed marker, but read in a single
+    /// invocation so the returned values are consistent with one another.
+    ///
+    /// Pure read; no auth required and no state mutation.
+    pub fn get_investor_state(env: Env, investor: Address) -> InvestorStateView {
+        // env.clone(): env is used again after this call for the remaining persistent reads.
+        let escrow = Self::get_escrow(env.clone());
+        let yield_bps = Self::get_persistent_investor_effective_yield(&env, investor.clone())
+            .unwrap_or(escrow.yield_bps);
+        let refunded: bool = env
+            .storage()
+            .persistent()
+            .get(&DataKey::InvestorRefunded(investor.clone()))
+            .unwrap_or(false);
+
+        InvestorStateView {
+            contribution: Self::get_persistent_investor_contribution(&env, investor.clone()),
+            yield_bps,
+            claim_not_before: Self::get_persistent_investor_claim_not_before(&env, investor.clone()),
+            commitment_lock_secs: Self::get_persistent_investor_committed_lock_secs(
+                &env,
+                investor.clone(),
+            ),
+            claimed: Self::get_persistent_investor_claimed(&env, investor),
+            refunded,
+        }
     }
     /// Returns the yield-tier table configured at `init`.
     /// Returns an empty `Vec` when no tiers were configured.
@@ -5411,13 +4490,11 @@ impl StarfundEscrow {
     /// A `Vec<YieldTier>` containing the yield tiers within the requested page.
     pub fn get_yield_tiers_page(env: Env, start: u32, limit: u32) -> Vec<YieldTier> {
         let tiers = Self::get_yield_tiers(env.clone());
-        let len = tiers.len();
-        if start >= len || limit == 0 {
-            return Vec::new(&env);
-        }
-
-        let actual_limit = limit.min(MAX_INVESTOR_READ_BATCH);
-        let end = (start + actual_limit).min(len);
+        let (start, end) =
+            match Self::paginate_window(start, limit, MAX_INVESTOR_READ_BATCH, tiers.len()) {
+                Some(w) => w,
+                None => return Vec::new(&env),
+            };
 
         let mut result = Vec::new(&env);
         for i in start..end {
@@ -5426,42 +4503,28 @@ impl StarfundEscrow {
         result
     }
 
-    /// Read-only ΓÇö no auth, no storage writes. **Not unconditionally safe for simulation**:
-    /// it can abort (see `# Errors` below) depending on `lock` and the escrow's `maturity`.
+    /// Pure read ΓÇö no auth, no storage writes, safe for simulation.
     ///
-    /// Returns a [`YieldResolution`] with `{effective_yield_bps, matched_lock_secs}` for a
-    /// hypothetical contribution with `lock` seconds, using the **exact same
+    /// Returns a [`YieldTierPreview`] with `{effective_yield_bps, matched_lock_secs}` for a
+    /// hypothetical contribution of `amount` with `lock` seconds, using the **exact same
     /// tier-selection rule** applied at the first [`StarfundEscrow::fund_with_commitment`]
     /// deposit.
     ///
     /// # Parameters
     ///
-    /// - `amount: i128` ΓÇö Hypothetical funding amount. **Currently entirely unused**: not
-    ///   validated, not read, and does not affect the returned yield. Accepted only for
-    ///   signature parity with `fund_with_commitment()` for future extensibility.
+    /// - `amount: i128` ΓÇö Hypothetical funding amount (currently unused; accepted for signature
+    ///   parity with `fund_with_commitment()` for future extensibility).
     ///   - Valid range: any `i128` value (no validation applied; parameter unused)
     ///
     /// - `lock: u64` ΓÇö Hypothetical lock commitment in seconds.
-    ///   - Valid range: `0..=u64::MAX`, but see `# Errors` ΓÇö not every value in range succeeds
-    ///   - `0` = no lock ΓåÆ returns base yield immediately, skips the checks below entirely
-    ///   - `> 0` = seconds; first validated via [`StarfundEscrow::commitment_claim_not_before`]
-    ///     (see `# Errors`), then matched against tier `min_lock_secs` for highest-yield tier
-    ///     selection
-    ///
-    /// # Errors
-    ///
-    /// For `lock > 0`, this call delegates to the same `commitment_claim_not_before` guard used
-    /// by `fund_with_commitment`, which can abort the call:
-    /// - [`EscrowError::InvestorClaimTimeOverflow`] if `env.ledger().timestamp() + lock` overflows
-    ///   `u64`.
-    /// - [`EscrowError::CommitmentLockExceedsMaturity`] if the escrow has a positive `maturity`
-    ///   and the resulting claim time (`timestamp + lock`) would exceed it.
-    ///
-    /// It also panics with `"Escrow not initialized"` if called before [`StarfundEscrow::init`].
+    ///   - Valid range: `0..=u64::MAX` (all u64 values safe; used in comparison only)
+    ///   - `0` = no lock ΓåÆ returns base yield
+    ///   - `> 0` = seconds; matched against tier `min_lock_secs` for highest-yield tier selection
+    ///   - **Derivation**: Pure comparison logic `lock >= tier.min_lock_secs` is overflow-free
     ///
     /// # Returns
     ///
-    /// [`YieldResolution`] `{ effective_yield_bps, matched_lock_secs }`:
+    /// Tuple `(effective_yield_bps, matched_lock_secs)`:
     /// - `effective_yield_bps`: The selected tier's yield, or base yield if no tier matches
     /// - `matched_lock_secs`: The matched tier's `min_lock_secs`, or `0` if no tier matched
     ///
@@ -5477,7 +4540,6 @@ impl StarfundEscrow {
     pub fn preview_yield_tier(env: Env, amount: i128, lock: u64) -> YieldResolution {
         let _ = amount; // accepted for signature parity with fund_with_commitment; unused in lock-only selection
         let escrow = Self::get_escrow(env.clone());
-        Self::commitment_claim_not_before(&env, &escrow, lock);
         Self::effective_yield_for_commitment(&env, escrow.yield_bps, lock)
     }
 
@@ -5485,31 +4547,6 @@ impl StarfundEscrow {
     /// Returns `None` if no commitment has been recorded yet.
     pub fn get_sme_collateral_commitment(env: Env) -> Option<SmeCollateralCommitment> {
         env.storage().instance().get(&keys::collateral_pledge_key())
-    }
-
-    /// Retrieve the commitments recorded by the most recent collateral write.
-    ///
-    /// A batch call returns every item in that batch; a single-record call returns
-    /// a one-item vector. Existing instances without batch storage fall back to the
-    /// currently stored single commitment.
-    pub fn get_sme_collateral_commitments(env: Env) -> Vec<SmeCollateralCommitment> {
-        if let Some(commitments) = env
-            .storage()
-            .instance()
-            .get(&keys::collateral_pledge_batch_key())
-        {
-            return commitments;
-        }
-
-        let mut commitments = Vec::new(&env);
-        if let Some(commitment) = env
-            .storage()
-            .instance()
-            .get(&keys::collateral_pledge_key())
-        {
-            commitments.push_back(commitment);
-        }
-        commitments
     }
 
     /// Retire the recorded SME collateral pledge.
@@ -5532,9 +4569,6 @@ impl StarfundEscrow {
         env.storage()
             .instance()
             .remove(&keys::collateral_pledge_key());
-        env.storage()
-            .instance()
-            .remove(&keys::collateral_pledge_batch_key());
 
         CollateralClearedEvt {
             name: symbol_short!("coll_clr"),
@@ -5546,7 +4580,7 @@ impl StarfundEscrow {
         .publish(&env);
     }
 
-    pub fn revoke_attestation_digest(env: Env, index: u32) {
+    pub fn revoke_attestation_digest(env: Env, index: u32, expected_nonce: u32) {
         guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksAttestations);
         guard_not_paused(
             &env,
@@ -5567,6 +4601,7 @@ impl StarfundEscrow {
             EscrowError::AttestationAlreadyRevoked,
         );
 
+        Self::consume_admin_nonce(&env, expected_nonce);
         env.storage()
             .instance()
             .set(&DataKey::AttestationRevoked(index), &true);
@@ -5604,7 +4639,7 @@ impl StarfundEscrow {
     /// # Events
     /// One [`AttestationDigestRevoked`] event per newly revoked index, preserving the same event
     /// shape as the single-index entrypoint.
-    pub fn revoke_attestation_digests(env: Env, indices: Vec<u32>) {
+    pub fn revoke_attestation_digests(env: Env, indices: Vec<u32>, expected_nonce: u32) {
         guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksAttestations);
         guard_not_paused(
             &env,
@@ -5626,6 +4661,7 @@ impl StarfundEscrow {
 
         let log = Self::load_attestation_log(&env);
 
+        Self::consume_admin_nonce(&env, expected_nonce);
         for i in 0..n {
             let index = indices.get(i).unwrap();
 
@@ -5709,15 +4745,14 @@ impl StarfundEscrow {
     ///
     /// # Arguments
     /// * `start` ΓÇö 0-based index into the append log to begin reading from.
-    /// * `limit` ΓÇö Maximum number of entries to return per call. Must be in
-    ///   `1..=MAX_ATTESTATION_READ_PAGE`; values outside that range are rejected
-    ///   with [`EscrowError::AttestationReadLimitZero`] or
-    ///   [`EscrowError::AttestationReadLimitTooLarge`].
+    /// * `limit` ΓÇö Maximum number of entries to return per call.  Clamped to
+    ///   [`MAX_ATTESTATION_READ_PAGE`] even if the caller requests more.
     ///
     /// # Returns
-    /// A `Vec<AttestationDigestInfo>` with at most `limit` entries. Each entry
-    /// carries both the 32-byte digest and its live revocation flag. Returns an
-    /// empty `Vec` when `start >= log.len()` or when the log is empty.
+    /// A `Vec<AttestationDigestInfo>` with at most `limit.min(MAX_ATTESTATION_READ_PAGE)`
+    /// entries.  Each entry carries both the 32-byte digest and its live revocation
+    /// flag.  Returns an empty `Vec` when `start >= log.len()`, when `limit == 0`,
+    /// or when the log is empty ΓÇö no panic in any of those cases.
     ///
     /// # Continuation
     /// To fetch the next page, pass `start + result.len()` as the new `start`.
@@ -5730,20 +4765,14 @@ impl StarfundEscrow {
     ///   query time; it may differ from earlier snapshots if `revoke_attestation_digest`
     ///   or `unrevoke_attestation_digest` was called in the interim.
     pub fn get_attestation_digests(env: Env, start: u32, limit: u32) -> Vec<AttestationDigestInfo> {
-        ensure(&env, limit > 0, EscrowError::AttestationReadLimitZero);
-        ensure(
-            &env,
-            limit <= MAX_ATTESTATION_READ_PAGE,
-            EscrowError::AttestationReadLimitTooLarge,
-        );
-
         let log = Self::get_attestation_append_log(env.clone());
         let len = log.len();
-        if start >= len {
+        if start >= len || limit == 0 {
             return Vec::new(&env);
         }
 
-        let end = (start + limit).min(len);
+        let actual_limit = limit.min(MAX_ATTESTATION_READ_PAGE);
+        let end = start.saturating_add(actual_limit).min(len);
 
         let mut result = Vec::new(&env);
         for i in start..end {
@@ -5772,14 +4801,13 @@ impl StarfundEscrow {
     /// # Errors
     /// - [`EscrowError::AttestationIndexOutOfRange`] if `index >= log.len()`.
     /// - [`EscrowError::AttestationNotRevoked`] if the index is not currently revoked.
-    pub fn unrevoke_attestation_digest(env: Env, index: u32) {
+    pub fn unrevoke_attestation_digest(env: Env, index: u32, expected_nonce: u32) {
         guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksAttestations);
         guard_not_paused(
             &env,
             EscrowError::PausedBlocksAttestations,
             PauseEntry::Admin,
         );
-
         let log: Vec<BytesN<32>> = env
             .storage()
             .instance()
@@ -5801,6 +4829,7 @@ impl StarfundEscrow {
         let escrow = Self::get_escrow(env.clone());
         escrow.admin.require_auth();
 
+        Self::consume_admin_nonce(&env, expected_nonce);
         env.storage()
             .instance()
             .remove(&DataKey::AttestationRevoked(index));
@@ -5843,7 +4872,7 @@ impl StarfundEscrow {
     /// # Events
     /// One [`AttestationDigestUnrevoked`] event per successfully unrevoked index, preserving the
     /// same event shape as the single-index entrypoint.
-    pub fn unrevoke_attestation_digests(env: Env, indices: Vec<u32>) {
+    pub fn unrevoke_attestation_digests(env: Env, indices: Vec<u32>, expected_nonce: u32) {
         guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksAttestations);
         guard_not_paused(
             &env,
@@ -5869,6 +4898,7 @@ impl StarfundEscrow {
             .get(&DataKey::AttestationAppendLog)
             .unwrap_or_else(|| Vec::new(&env));
 
+        Self::consume_admin_nonce(&env, expected_nonce);
         for i in 0..n {
             let index = indices.get(i).unwrap();
 
@@ -5898,24 +4928,34 @@ impl StarfundEscrow {
         Self::get_persistent_investor_claimed(&env, investor)
     }
 
-    fn settleable_now(env: &Env) -> bool {
+    /// Single source of truth for settlement gating. Returns the first gate that blocks
+    /// settlement, in precedence order (pause, legal hold, dispute, funded status, maturity),
+    /// or `None` when `settle` would succeed on the current ledger.
+    fn settlement_blocked_reason(env: &Env) -> Option<SettlementBlockedReason> {
         // Check the operational circuit breaker first: mirrors the guard in
         // `settle` so that `is_settleable` and `get_settlement_readiness` are
         // authoritative pre-flight checks for external callers.
-        if Self::paused_blocks(env, PauseEntry::Settlement)
-            || Self::legal_hold_active(env)
-            || Self::is_dispute_active(env.clone())
-        {
-            return false;
+        if Self::paused_blocks(env, PauseEntry::Settlement) {
+            return Some(SettlementBlockedReason::SettlementPaused);
+        }
+        if Self::legal_hold_active(env) {
+            return Some(SettlementBlockedReason::LegalHold);
+        }
+        if Self::is_dispute_active(env.clone()) {
+            return Some(SettlementBlockedReason::ActiveDispute);
         }
         let escrow = Self::get_escrow(env.clone());
         if escrow.status != 1 {
-            return false;
+            return Some(SettlementBlockedReason::NotFunded);
         }
         if escrow.maturity > 0 && env.ledger().timestamp() < escrow.maturity {
-            return false;
+            return Some(SettlementBlockedReason::MaturityNotReached);
         }
-        true
+        None
+    }
+
+    fn settleable_now(env: &Env) -> bool {
+        Self::settlement_blocked_reason(env).is_none()
     }
 
     /// Returns `true` when [`StarfundEscrow::settle`] would succeed for the current ledger state.
@@ -5923,7 +4963,7 @@ impl StarfundEscrow {
     /// Settlement requires:
     /// - escrow funded
     /// - maturity reached
-    /// - settlement is not blocked by an operational pause, legal hold, or active dispute
+    /// - no active legal hold
     pub fn is_settleable(env: Env) -> bool {
         Self::settleable_now(&env)
     }
@@ -5934,13 +4974,14 @@ impl StarfundEscrow {
     /// Integrators otherwise have to call [`StarfundEscrow::is_settleable`],
     /// [`StarfundEscrow::get_legal_hold`], [`StarfundEscrow::has_maturity_lock`], and read the
     /// maturity timestamp separately, then replicate the contract's precedence rules ΓÇö which drifts
-    /// out of sync and produces confusing UIs ("settleable" but blocked by a settlement gate).
+    /// out of sync and produces confusing UIs ("settleable" but blocked by a legal hold).
     ///
     /// # Precedence
     /// `ready_now` and `is_settleable` are computed from the **same** single-source-of-truth gate
-    /// (`Self::settleable_now`) that [`StarfundEscrow::settle`] applies: operational pause, legal
-    /// hold, active dispute, funded status, and maturity are checked. A `ready_now == true` value
-    /// therefore reliably predicts that the view's settlement gates are clear on the current ledger.
+    /// (`Self::settleable_now`) that [`StarfundEscrow::settle`] and
+    /// [`StarfundEscrow::partial_settle`] apply: a legal hold blocks first, then funded status,
+    /// then maturity. A `ready_now == true` value therefore reliably predicts a successful `settle`
+    /// on the current ledger.
     ///
     /// # Read-only
     /// Pure view: no `require_auth`, no storage writes, and no TTL bump.
@@ -5950,13 +4991,15 @@ impl StarfundEscrow {
         let maturity_reached = escrow.maturity == 0 || env.ledger().timestamp() >= escrow.maturity;
 
         // Reuse the single-source-of-truth gate so this view cannot drift from `settle`.
-        let is_settleable = Self::settleable_now(&env);
+        let blocked_reason = Self::settlement_blocked_reason(&env);
+        let is_settleable = blocked_reason.is_none();
 
         SettlementReadiness {
             is_settleable,
             legal_hold_active,
             maturity_reached,
             ready_now: is_settleable,
+            blocked_reason,
         }
     }
 
@@ -6042,13 +5085,11 @@ impl StarfundEscrow {
             .get(&DataKey::InvestorIndex)
             .unwrap_or_else(|| Vec::new(&env));
 
-        let len = index.len();
-        if len == 0 || limit == 0 || start >= len {
-            return Vec::new(&env);
-        }
-
-        let actual_limit = limit.min(MAX_RENT_BUMP_PLAN_BATCH);
-        let end = (start + actual_limit).min(len);
+        let (start, end) =
+            match Self::paginate_window(start, limit, MAX_RENT_BUMP_PLAN_BATCH, index.len()) {
+                Some(w) => w,
+                None => return Vec::new(&env),
+            };
 
         // Helper: classify a key given whether it is present.
         //
@@ -6169,6 +5210,13 @@ impl StarfundEscrow {
         let max_per_investor_cap: Option<i128> =
             env.storage().instance().get(&DataKey::MaxPerInvestorCap);
 
+        let (pause_toggle_max, pause_toggle_window_secs) = Self::get_pause_rate_limit(env.clone());
+
+        let token_decimals: Option<u32> = env
+            .storage()
+            .instance()
+            .get::<DataKey, u32>(&keys::funding_token_scale());
+
         SettlementConfig {
             yield_bps,
             maturity,
@@ -6179,6 +5227,14 @@ impl StarfundEscrow {
             min_contribution_floor,
             max_unique_investors_cap,
             max_per_investor_cap,
+            legal_hold_clear_delay: Self::get_legal_hold_clear_delay(env.clone()),
+            pause_max_duration_secs: Self::get_pause_max_duration(env.clone()),
+            pause_toggle_max,
+            pause_toggle_window_secs,
+            allowlist_active: Self::is_allowlist_active(env.clone()),
+            allowlist_limit: Self::get_allowlist_limit(env.clone()),
+            storage_limit: Self::get_storage_limit(env.clone()),
+            token_decimals,
         }
     }
 
@@ -6203,8 +5259,6 @@ impl StarfundEscrow {
     /// - [`EscrowError::CollateralAmountNotPositive`] if `amount <= 0`.
     /// - [`EscrowError::CollateralAssetEmpty`] if `asset` is empty.
     /// - [`EscrowError::CollateralTimestampBackwards`] if the replacement timestamp is in the past.
-    /// - [`EscrowError::PausedBlocksCollateral`] if an operational pause is active.
-    /// - [`EscrowError::CollateralNotOpen`] if the escrow is not open.
     /// - Standard uninitialized check via `load_escrow_require_sme`.
     pub fn record_sme_collateral_commitment(
         env: Env,
@@ -6218,15 +5272,8 @@ impl StarfundEscrow {
             EscrowError::CollateralAssetEmpty,
         );
 
-        guard_not_paused(
-            &env,
-            EscrowError::PausedBlocksCollateral,
-            PauseEntry::Admin,
-        );
-
         // env.clone(): env is used again after this call for storage read/write, timestamp, and publish.
         let escrow = Self::load_escrow_require_sme(&env);
-        ensure(&env, escrow.status == 0, EscrowError::CollateralNotOpen);
 
         let now = env.ledger().timestamp();
         let prior: Option<SmeCollateralCommitment> =
@@ -6242,21 +5289,17 @@ impl StarfundEscrow {
         }
 
         let commitment = SmeCollateralCommitment {
-            asset,
+            asset: asset.clone(),
             amount,
             recorded_at: now,
         };
         env.storage()
             .instance()
             .set(&keys::collateral_pledge_key(), &commitment);
-        env.storage()
-            .instance()
-            .remove(&keys::collateral_pledge_batch_key());
 
         CollateralRecordedEvt {
             name: symbol_short!("coll_rec"),
             invoice_id: escrow.invoice_id.clone(),
-            asset,
             amount,
             prior_amount,
         }
@@ -6276,14 +5319,13 @@ impl StarfundEscrow {
     /// - `asset` is non-empty ([`EscrowError::CollateralAssetEmpty`])
     /// - Replacement timestamp not backwards ([`EscrowError::CollateralTimestampBackwards`])
     ///
-    /// All items are available through [`StarfundEscrow::get_sme_collateral_commitments`];
-    /// [`StarfundEscrow::get_sme_collateral_commitment`] continues to return the last item.
-    /// A [`CollateralRecordedEvt`] is emitted for **each** item, preserving the per-item audit trail.
+    /// The stored [`SmeCollateralCommitment`] after a successful batch is the **last** item in
+    /// the vector. A [`CollateralRecordedEvt`] is emitted for **each** item, preserving the
+    /// per-item audit trail.
     ///
     /// # Batch bounds
     /// - `items` must be non-empty ([`EscrowError::CollateralBatchEmpty`]).
     /// - `items.len()` must not exceed [`MAX_COLLATERAL_BATCH`] ([`EscrowError::CollateralBatchTooLarge`]).
-    /// - The escrow must be open and not paused.
     ///
     /// # Authorization
     /// Requires [`InvoiceEscrow::sme_address`] auth (same as the single entrypoint).
@@ -6313,14 +5355,7 @@ impl StarfundEscrow {
             );
         }
 
-        guard_not_paused(
-            &env,
-            EscrowError::PausedBlocksCollateral,
-            PauseEntry::Admin,
-        );
-
         let escrow = Self::load_escrow_require_sme(&env);
-        ensure(&env, escrow.status == 0, EscrowError::CollateralNotOpen);
         let now = env.ledger().timestamp();
 
         // Check timestamp against the existing stored commitment (if any).
@@ -6341,7 +5376,6 @@ impl StarfundEscrow {
             amount: 0,
             recorded_at: now,
         };
-        let mut commitments = Vec::new(&env);
 
         for i in 0..n {
             let (asset, amount) = items.get(i).unwrap();
@@ -6357,24 +5391,19 @@ impl StarfundEscrow {
                 amount,
                 recorded_at: now,
             };
-            commitments.push_back(last_commitment.clone());
+
+            env.storage()
+                .instance()
+                .set(&keys::collateral_pledge_key(), &last_commitment);
 
             CollateralRecordedEvt {
                 name: symbol_short!("coll_rec"),
                 invoice_id: escrow.invoice_id.clone(),
-                asset: asset.clone(),
                 amount,
                 prior_amount,
             }
             .publish(&env);
         }
-
-        env.storage()
-            .instance()
-            .set(&keys::collateral_pledge_key(), &last_commitment);
-        env.storage()
-            .instance()
-            .set(&keys::collateral_pledge_batch_key(), &commitments);
 
         last_commitment
     }
@@ -6420,8 +5449,15 @@ impl StarfundEscrow {
     ///   already reached within the current window.
     /// - [`EscrowError::PauseScopeMismatch`] if `active == false` and `scope`(Γëá `All`) does not
     ///   match the currently active pause's scope.
-    pub fn set_paused(env: Env, active: bool, scope: PauseScope, reason: PauseReason) {
+    pub fn set_paused(
+        env: Env,
+        active: bool,
+        scope: PauseScope,
+        reason: PauseReason,
+        expected_nonce: u32,
+    ) {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         let toggle_limit: u32 = env
             .storage()
@@ -6468,7 +5504,7 @@ impl StarfundEscrow {
             env.storage().instance().set(
                 &DataKey::PauseState,
                 &PauseState {
-                    scope,
+                    active: 1,                    scope,
                     reason,
                     activated_at: now,
                 },
@@ -6483,18 +5519,8 @@ impl StarfundEscrow {
                 Some(s) => (s.scope, s.reason),
                 // Legacy global pause (Paused set, no typed state) is treated as All.
                 None if now_active => (PauseScope::All, PauseReason::Incident),
-                // Nothing to clear ΓÇö harmless no-op.
-                None => {
-                    PausedChanged {
-                        name: symbol_short!("paused"),
-                        invoice_id: escrow.invoice_id.clone(),
-                        active: 0,
-                        scope,
-                        reason,
-                    }
-                    .publish(&env);
-                    return;
-                }
+                // Nothing to clear ΓÇö harmless no-op: no state change, no event, no rate-limit count.
+                None => return,
             };
             // Wrong-scope unpause is an explicit error, never a silent no-op.
             if scope != PauseScope::All && scope != effective_scope {
@@ -6551,8 +5577,9 @@ impl StarfundEscrow {
     ///
     /// # Events
     /// Emits [`PauseMaxDurationUpdated`] with the old and new values.
-    pub fn set_pause_max_duration(env: Env, new_duration_secs: u64) -> u64 {
+    pub fn set_pause_max_duration(env: Env, new_duration_secs: u64, expected_nonce: u32) -> u64 {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         if new_duration_secs != 0 {
             ensure(
@@ -6615,8 +5642,14 @@ impl StarfundEscrow {
     ///
     /// # Events
     /// Emits [`PauseRateLimitUpdated`] with the old and new limit/window.
-    pub fn set_pause_rate_limit(env: Env, max_toggles: u32, window_secs: u64) -> (u32, u64) {
+    pub fn set_pause_rate_limit(
+        env: Env,
+        max_toggles: u32,
+        window_secs: u64,
+        expected_nonce: u32,
+    ) -> (u32, u64) {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         if max_toggles == 0 || window_secs == 0 {
             ensure(
@@ -6712,14 +5745,6 @@ impl StarfundEscrow {
         let escrow = Self::load_escrow_require_admin(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
 
-        // Idempotency guard: reject the call if the requested state matches the current state.
-        // This prevents spurious LegalHoldChanged events and unnecessary storage overwrites.
-        ensure(
-            &env,
-            active != Self::legal_hold_active(&env),
-            EscrowError::LegalHoldStateUnchanged,
-        );
-
         if !active && Self::legal_hold_active(&env) {
             let delay = Self::get_legal_hold_clear_delay(env.clone());
             if delay > 0 {
@@ -6794,6 +5819,89 @@ impl StarfundEscrow {
             clearable_at,
         }
         .publish(&env);
+    }
+
+    /// Raise the legal-hold clear delay. Governance-only, forward-only: the new delay must be
+    /// strictly greater than the current delay, so the clear window can only be lengthened.
+    ///
+    /// Pending clear requests keep the `clearable_at` they were scheduled with.
+    ///
+    /// # Authorization
+    /// Requires the signature of the current [`InvoiceEscrow::admin`].
+    /// Requires the current admin nonce to be supplied for replay protection.
+    ///
+    /// # Errors
+    /// - [`EscrowError::LegalHoldClearDelayNotRaised`] if `new_delay` is not strictly greater
+    ///   than the current delay.
+    /// - [`EscrowError::AdminNonceMismatch`] if `expected_nonce` does not match the current admin
+    ///   nonce.
+    ///
+    /// # Events
+    /// Emits [`LegalHoldClearDelayUpdated`] carrying `invoice_id`, the old delay, and the new delay.
+    ///
+    /// # Returns
+    /// The newly stored delay.
+    pub fn raise_legal_hold_clear_delay(env: Env, new_delay: u64, expected_nonce: u32) -> u64 {
+        let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
+
+        let old_delay = Self::get_legal_hold_clear_delay(env.clone());
+
+        ensure(
+            &env,
+            new_delay > old_delay,
+            EscrowError::LegalHoldClearDelayNotRaised,
+        );
+
+        env.storage()
+            .instance()
+            .set(&DataKey::LegalHoldClearDelay, &new_delay);
+
+        LegalHoldClearDelayUpdated {
+            name: symbol_short!("lh_dly"),
+            invoice_id: escrow.invoice_id,
+            old_delay,
+            new_delay,
+        }
+        .publish(&env);
+
+        new_delay
+    }
+
+    /// Withdraw a pending clear request made by [`StarfundEscrow::request_clear_legal_hold`].
+    /// The current admin must authorize. The legal hold itself stays active.
+    ///
+    /// # Errors
+    ///
+    /// | Condition | Typed error |
+    /// |-----------|-------------|
+    /// | no clear request is pending | [`EscrowError::LegalHoldClearRequestMissing`] |
+    ///
+    /// # Events
+    /// Emits [`LegalHoldClearCancelled`].
+    pub fn cancel_clear_legal_hold(env: Env, expected_nonce: u32) {
+        // Without a pending request there is nothing to withdraw; reject before consuming
+        // the admin nonce so a no-op call cannot burn it or emit a misleading event.
+        ensure(
+            &env,
+            env.storage()
+                .instance()
+                .has(&DataKey::LegalHoldClearableAt),
+            EscrowError::LegalHoldClearRequestMissing,
+        );
+        let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
+
+        env.storage()
+            .instance()
+            .remove(&DataKey::LegalHoldClearableAt);
+
+        LegalHoldClearCancelled {
+            name: symbol_short!("lh_cncl"),
+            invoice_id: escrow.invoice_id.clone(),
+        }
+        .publish(&env);
+    }
     }
 
     /// Enable or disable the investor allowlist gate.
@@ -6986,24 +6094,10 @@ impl StarfundEscrow {
     /// - [`StarfundEscrow::is_investor_allowlisted`] — check if an address is allowlisted
     /// - [`StarfundEscrow::set_investors_allowlisted`] — batch variant for multiple addresses
     /// - [`docs/escrow-allowlist.md`](../docs/escrow-allowlist.md) — full allowlist model documentation
-    pub fn set_investor_allowlisted(
-        env: Env,
-        investor: Address,
-        allowed: bool,
-        expected_nonce: u32,
-    ) {
+    pub fn set_investor_allowlisted(env: Env, investor: Address, allowed: bool, expected_nonce: u32) {
         let escrow = Self::load_escrow_require_admin(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
         let was_allowlisted = Self::is_investor_allowlisted(env.clone(), investor.clone());
-        if allowed && !was_allowlisted {
-            let limit = Self::get_allowlist_limit(env.clone());
-            let count = Self::allowlist_index_len(&env);
-            ensure(
-                &env,
-                count < limit,
-                EscrowError::AllowlistCapacityReached,
-            );
-        }
         env.storage()
             .persistent()
             .set(&DataKey::InvestorAllowlisted(investor.clone()), &allowed);
@@ -7042,12 +6136,7 @@ impl StarfundEscrow {
     /// - [`StarfundEscrow::set_investor_allowlisted`] — single-address variant
     /// - [`StarfundEscrow::is_investor_allowlisted`] — check if an address is allowlisted
     /// - [`docs/escrow-allowlist.md`](../docs/escrow-allowlist.md) — full allowlist model documentation
-    pub fn set_investors_allowlisted(
-        env: Env,
-        investors: Vec<Address>,
-        allowed: bool,
-        expected_nonce: u32,
-    ) {
+    pub fn set_investors_allowlisted(env: Env, investors: Vec<Address>, allowed: bool, expected_nonce: u32) {
         let escrow = Self::load_escrow_require_admin(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
 
@@ -7058,28 +6147,6 @@ impl StarfundEscrow {
             n <= MAX_INVESTOR_ALLOWLIST_BATCH,
             EscrowError::InvestorBatchTooLarge,
         );
-
-        if allowed {
-            let limit = Self::get_allowlist_limit(env.clone());
-            let current = Self::allowlist_index_len(&env);
-            let mut new_entries = 0u32;
-            for i in 0..n {
-                let inv = investors.get(i).unwrap();
-                let was_allowlisted: bool = env
-                    .storage()
-                    .persistent()
-                    .get(&DataKey::InvestorAllowlisted(inv.clone()))
-                    .unwrap_or(false);
-                if !was_allowlisted {
-                    new_entries += 1;
-                }
-            }
-            ensure(
-                &env,
-                current + new_entries <= limit,
-                EscrowError::AllowlistCapacityReached,
-            );
-        }
 
         for i in 0..n {
             let inv = investors.get(i).unwrap();
@@ -7132,35 +6199,71 @@ impl StarfundEscrow {
     ///
     /// # Returns
     /// A `Vec<Address>` containing the allowlisted addresses within the requested page.
+    /// Use [`StarfundEscrow::get_allowlisted_investors_page`] for an explicit continuation.
     pub fn get_allowlisted_investors(env: Env, start: u32, limit: u32) -> Vec<Address> {
+        Self::get_allowlisted_investors_page(env, start, limit).investors
+    }
+
+    /// Companion page view to [`StarfundEscrow::get_allowlisted_investors`] that makes
+    /// the pagination continuation **explicit**.
+    ///
+    /// Defensive `InvestorAllowlisted` filtering can drop index slots, so a page may
+    /// be short without being the last. This view keeps scanning index slots from
+    /// `start` until it has collected up to `limit` (clamped to
+    /// [`MAX_INVESTOR_READ_BATCH`]) live addresses or reaches the end of the index, and
+    /// reports:
+    ///
+    /// - `investors` — the live allowlisted addresses found in this scan window.
+    /// - `next_offset` — the index slot to pass as `start` on the next call.
+    /// - `done` — `true` when the end of the allowlist index has been reached.
+    ///   When `done` is `false`, callers must continue from `next_offset` even if
+    ///   `investors` is empty.
+    pub fn get_allowlisted_investors_page(
+        env: Env,
+        start: u32,
+        limit: u32,
+    ) -> AllowlistedInvestorsPage {
         let len = Self::allowlist_index_len(&env);
+        let mut investors = Vec::new(&env);
 
-        let (start, end) = match Self::paginate_window(start, limit, MAX_INVESTOR_READ_BATCH, len) {
-            Some(w) => w,
-            None => return Vec::new(&env),
-        };
+        let (start, end) =
+            match Self::paginate_window(start, limit, MAX_INVESTOR_READ_BATCH, len) {
+                Some(w) => w,
+                None => {
+                    return AllowlistedInvestorsPage {
+                        investors,
+                        next_offset: if start >= len { len } else { start },
+                        done: start >= len,
+                    };
+                }
+            };
 
-        let mut result = Vec::new(&env);
-        for i in start..end {
+        let actual_limit = limit.min(MAX_INVESTOR_READ_BATCH);
+        let mut i = start;
+        while i < len && investors.len() < actual_limit {
             let page = i / ALLOWLIST_PAGE_SIZE;
             let offset = i % ALLOWLIST_PAGE_SIZE;
-            let addr = match Self::allowlist_page(&env, page).get(offset) {
-                Some(addr) => addr,
-                None => continue,
-            };
-            // Only include addresses that are still allowlisted. Revokes are removed
-            // from the index, so this is a defensive re-check (INV-AL-05) that also
-            // filters entries whose persistent flag has been archived.
-            let is_al: bool = env
-                .storage()
-                .persistent()
-                .get(&DataKey::InvestorAllowlisted(addr.clone()))
-                .unwrap_or(false);
-            if is_al {
-                result.push_back(addr);
+            if let Some(addr) = Self::allowlist_page(&env, page).get(offset) {
+                // Only include addresses that are still allowlisted. Revokes are removed
+                // from the index, so this is a defensive re-check (INV-AL-05) that also
+                // filters entries whose persistent flag has been archived.
+                let is_al: bool = env
+                    .storage()
+                    .persistent()
+                    .get(&DataKey::InvestorAllowlisted(addr.clone()))
+                    .unwrap_or(false);
+                if is_al {
+                    investors.push_back(addr);
+                }
             }
+            i += 1;
         }
-        result
+
+        AllowlistedInvestorsPage {
+            investors,
+            next_offset: i,
+            done: i >= len,
+        }
     }
 
     /// Returns the total number of currently-allowlisted addresses.
@@ -7178,11 +6281,19 @@ impl StarfundEscrow {
             .unwrap_or(DEFAULT_ALLOWLIST_LIMIT)
     }
 
-    pub fn set_allowlist_limit(env: Env, limit: u32) {
+    pub fn set_allowlist_limit(env: Env, limit: u32, expected_nonce: u32) {
         let _escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
         ensure(
             &env,
             limit >= MIN_ALLOWLIST_LIMIT && limit <= MAX_ALLOWLIST_LIMIT,
+            EscrowError::AllowlistLimitOutOfRange,
+        );
+        // A limit below the current allowlist size would leave existing entries
+        // over capacity, so every subsequent addition would fail.
+        ensure(
+            &env,
+            limit >= Self::allowlist_index_len(&env),
             EscrowError::AllowlistLimitOutOfRange,
         );
         env.storage()
@@ -7210,6 +6321,7 @@ impl StarfundEscrow {
 
     pub fn update_funding_target(env: Env, new_target: i128, expected_nonce: u32) -> InvoiceEscrow {
         let mut escrow = Self::load_escrow_require_admin(&env);
+        guard_admin_config(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
 
         ensure(&env, new_target > 0, EscrowError::TargetNotPositive);
@@ -7300,6 +6412,8 @@ impl StarfundEscrow {
     /// - Escrow must be in **open** state (`status == 0`).
     /// - When `Some(d)`: `d` must be strictly greater than the current ledger timestamp
     ///   (same rule as [`StarfundEscrow::init`]).
+    /// - When `Some(d)` and a non-zero maturity exists: `d` must be strictly less than maturity
+    ///   and at least 30 days before it (same rule as [`StarfundEscrow::update_maturity`]).
     /// - When `None`: the stored [`DataKey::FundingDeadline`] is removed; funding becomes
     ///   unrestricted by time.
     ///
@@ -7313,8 +6427,11 @@ impl StarfundEscrow {
     /// |-----------|-------------|
     /// | Escrow not open | [`EscrowError::FundingDeadlineUpdateNotOpen`] |
     /// | `Some(d)` and `d <= now` | [`EscrowError::FundingDeadlinePassed`] |
+    /// | `Some(d)`, maturity set, and `d >= maturity` | [`EscrowError::FundingDeadlineAtOrAfterMaturity`] |
+    /// | `Some(d)`, maturity set, and `maturity - d < 30 days` | [`EscrowError::MaturityTooCloseToFundingDeadline`] |
     pub fn update_funding_deadline(env: Env, new_deadline: Option<u64>, expected_nonce: u32) {
         let escrow = Self::load_escrow_require_admin(&env);
+        guard_admin_config(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
 
         ensure(
@@ -7332,6 +6449,9 @@ impl StarfundEscrow {
                     d > env.ledger().timestamp(),
                     EscrowError::FundingDeadlinePassed,
                 );
+                if escrow.maturity > 0 {
+                    validate_funding_deadline_against_maturity(&env, d, escrow.maturity);
+                }
                 env.storage().instance().set(&DataKey::FundingDeadline, &d);
             }
             None => {
@@ -7389,7 +6509,7 @@ impl StarfundEscrow {
             .set(&keys::max_unique_investors_cap(), &new_cap);
 
         MaxUniqueInvestorsCapLowered {
-            name: symbol_short!("inv_cap"),
+            name: symbol_short!("lower_cap"),
             invoice_id: escrow.invoice_id.clone(),
             old_cap,
             new_cap,
@@ -7408,10 +6528,20 @@ impl StarfundEscrow {
     /// - If the escrow is not open.
     /// - If no unique-investor cap was configured at initialization.
     /// - If `new_cap` is not strictly higher than the current cap.
-    pub fn raise_max_unique_investors(env: Env, new_cap: u32, expected_nonce: u32) -> u32 {
+    pub fn raise_max_unique_investors(env: Env, new_cap: u32) -> u32 {
         let escrow = Self::load_escrow_require_admin(&env);
-        Self::consume_admin_nonce(&env, expected_nonce);
 
+        // We can reuse the existing EscrowNotOpenForFunding or similar open check.
+        // Or if there's a specific one, we use it. For now EscrowNotOpenForFunding is safe,
+        // or just rely on escrow.status == 0 since that's what the prompt implies.
+        // Actually, reusing EscrowError::EscrowNotOpenForFunding since CapLowerNotOpen is specific to lower.
+        // But wait, the issue said "parallel guards" and "open-state-only".
+        // Let's use EscrowError::EscrowNotOpenForFunding.
+        ensure(
+            &env,
+            escrow.status == 0,
+            EscrowError::EscrowNotOpenForFunding,
+        );
         require_funding_open(&env, escrow.status);
 
         let old_cap: Option<u32> = env
@@ -7462,8 +6592,9 @@ impl StarfundEscrow {
     /// - [`EscrowError::NewFloorNotPositive`] if `new_floor` is not positive.
     /// - [`EscrowError::NewFloorNotHigher`] if `new_floor` is not strictly above the current floor.
     /// - [`EscrowError::MinContributionExceedsAmount`] if `new_floor` exceeds `funding_target`.
-    pub fn raise_min_contribution_floor(env: Env, new_floor: i128) -> i128 {
+    pub fn raise_min_contribution_floor(env: Env, new_floor: i128, expected_nonce: u32) -> i128 {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         guard_status_eq(&env, escrow.status, 0, EscrowError::FloorRaiseNotOpen);
         ensure(&env, new_floor > 0, EscrowError::NewFloorNotPositive);
@@ -7509,9 +6640,8 @@ impl StarfundEscrow {
     /// - If the escrow is not open (status != 0).
     /// - If `new_floor` is not strictly lower than the current floor.
     /// - If `new_floor` is not positive.
-    pub fn lower_min_contribution_floor(env: Env, new_floor: i128, expected_nonce: u32) -> i128 {
+    pub fn lower_min_contribution_floor(env: Env, new_floor: i128) -> i128 {
         let escrow = Self::load_escrow_require_admin(&env);
-        Self::consume_admin_nonce(&env, expected_nonce);
 
         guard_status_eq(&env, escrow.status, 0, EscrowError::FloorLowerNotOpen);
         ensure(&env, new_floor > 0, EscrowError::NewFloorNotPositive);
@@ -7556,22 +6686,16 @@ impl StarfundEscrow {
     /// # Errors
     /// Emits typed [`EscrowError`] codes:
     /// - [`EscrowError::Unauthorized`] if caller is not admin (via `load_escrow_require_admin`).
-    /// - [`EscrowError::EscrowNotOpenForFunding`] if escrow is not in Open state.
+    /// - [`EscrowError::CapLowerNotOpen`] if escrow is not in Open state.
     /// - [`EscrowError::MaxPerInvestorCapNotConfigured`] if no cap was set at init.
     /// - [`EscrowError::MaxPerInvestorCapNotRaised`] if `new_cap <= current_cap`.
     /// - [`EscrowError::PerInvestorCapExceedsFundingTarget`] if `new_cap` exceeds the funding target.
     /// - [`EscrowError::PerInvestorCapBelowMinContributionFloor`] if `new_cap` is below the minimum
     ///   contribution floor.
-    pub fn raise_max_per_investor(env: Env, new_cap: i128) -> i128 {
+    pub fn raise_max_per_investor(env: Env, new_cap: i128, expected_nonce: u32) -> i128 {
         let escrow = Self::load_escrow_require_admin(&env);
-        Self::consume_admin_nonce(&env, expected_nonce);
 
-        guard_status_eq(
-            &env,
-            escrow.status,
-            0,
-            EscrowError::EscrowNotOpenForFunding,
-        );
+        guard_status_eq(&env, escrow.status, 0, EscrowError::CapLowerNotOpen);
 
         let old_cap: Option<i128> = env.storage().instance().get(&keys::max_per_investor_cap());
         ensure(
@@ -7586,28 +6710,13 @@ impl StarfundEscrow {
             new_cap > old_cap,
             EscrowError::MaxPerInvestorCapNotRaised,
         );
-        ensure(
-            &env,
-            new_cap <= escrow.funding_target,
-            EscrowError::PerInvestorCapExceedsFundingTarget,
-        );
-        let min_contribution_floor: i128 = env
-            .storage()
-            .instance()
-            .get(&keys::min_contribution_floor())
-            .unwrap_or(0);
-        ensure(
-            &env,
-            new_cap >= min_contribution_floor,
-            EscrowError::PerInvestorCapBelowMinContributionFloor,
-        );
 
         env.storage()
             .instance()
             .set(&keys::max_per_investor_cap(), &new_cap);
 
         MaxPerInvestorCapRaised {
-            name: symbol_short!("inv_cap"),
+            name: symbol_short!("pinv_hi"),
             invoice_id: escrow.invoice_id,
             old_cap,
             new_cap,
@@ -7617,12 +6726,45 @@ impl StarfundEscrow {
         new_cap
     }
 
+    /// Raises the minimum contribution floor while the escrow is still open.
+    ///
+    /// The floor applies to each subsequent contribution. This is admin-only and requires
+    /// `new_floor` to be positive and strictly greater than the configured floor.
+    pub fn raise_min_contribution_floor(env: Env, new_floor: i128) -> i128 {
+        let escrow = Self::load_escrow_require_admin(&env);
+
+        guard_status_eq(&env, escrow.status, 0, EscrowError::FloorRaiseNotOpen);
+        ensure(&env, new_floor > 0, EscrowError::NewFloorNotPositive);
+
+        let old_floor: i128 = env
+            .storage()
+            .instance()
+            .get(&keys::min_contribution_floor())
+            .unwrap_or(0);
+        ensure(&env, new_floor > old_floor, EscrowError::NewFloorNotHigher);
+
+        env.storage()
+            .instance()
+            .set(&keys::min_contribution_floor(), &new_floor);
+
+        MinContributionFloorRaised {
+            name: symbol_short!("floor_hi"),
+            invoice_id: escrow.invoice_id,
+            old_floor,
+            new_floor,
+        }
+        .publish(&env);
+
+        new_floor
+    }
+
     /// Lowers the configured per-investor contribution cap while the escrow is open.
     ///
     /// Admin-only. A cap must already be configured, and `new_cap` must be positive and
     /// strictly less than the current cap. The lower cap applies to subsequent deposits.
-    pub fn lower_max_per_investor(env: Env, new_cap: i128) -> i128 {
+    pub fn lower_max_per_investor(env: Env, new_cap: i128, expected_nonce: u32) -> i128 {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         guard_status_eq(
             &env,
@@ -7648,7 +6790,7 @@ impl StarfundEscrow {
             .set(&keys::max_per_investor_cap(), &new_cap);
 
         MaxPerInvestorCapLowered {
-            name: symbol_short!("inv_cap"),
+            name: symbol_short!("pinv_lo"),
             invoice_id: escrow.invoice_id,
             old_cap,
             new_cap,
@@ -7702,10 +6844,8 @@ impl StarfundEscrow {
         Self::consume_admin_nonce(&env, expected_nonce);
 
         // Check operational pause is not active (issue #250)
-        if let Some(pause_state) = Self::get_pause_state(env.clone()) {
-            if pause_state.active != 0 {
-                fail(&env, EscrowError::PauseBlocksMigrate)
-            }
+        if Self::get_pause_state(env.clone()).is_some() {
+            fail(&env, EscrowError::PauseBlocksMigrate)
         }
 
         // Check legal hold is not active (issue #250)
@@ -7730,10 +6870,6 @@ impl StarfundEscrow {
             // To add one: implement the transformation here, call
             //   env.storage().instance().set(&DataKey::Version, &NEW_VERSION);
             // and return NEW_VERSION before reaching this typed error.
-            //
-            // POST-MIGRATION SCHEMA VERIFICATION (issue #250):
-            // After implementing migration logic, add schema integrity checks to validate
-            // that all migrated ledger entries conform to the target version schema.
             fail(&env, EscrowError::NoMigrationPath)
         }
     }
@@ -7762,10 +6898,8 @@ impl StarfundEscrow {
         Self::consume_admin_nonce(&env, expected_nonce);
 
         // Check operational pause is not active (issue #249)
-        if let Some(pause_state) = Self::get_pause_state(env.clone()) {
-            if pause_state.active != 0 {
-                fail(&env, EscrowError::PauseBlocksUpgrade)
-            }
+        if Self::get_pause_state(env.clone()).is_some() {
+            fail(&env, EscrowError::PauseBlocksUpgrade)
         }
 
         // Check legal hold is not active (issue #249)
@@ -8005,9 +7139,6 @@ impl StarfundEscrow {
         let new_contribution: i128 = prev
             .checked_add(amount)
             .unwrap_or_else(|| fail(&env, EscrowError::InvestorContributionOverflow));
-        let total_deposited = Self::get_persistent_investor_total_deposited(&env, investor.clone())
-            .checked_add(amount)
-            .unwrap_or_else(|| fail(&env, EscrowError::InvestorTotalDepositedOverflow));
 
         if let Some(cap) = env
             .storage()
@@ -8058,32 +7189,30 @@ impl StarfundEscrow {
 
         let resolution: YieldResolution;
         let mut claim_nb = 0u64;
-        let mut recorded_lock_secs = 0u64;
 
         if simple_fund {
-            if prev == 0 {
-                resolution = YieldResolution {
+            resolution = if prev == 0 {
+                YieldResolution {
                     effective_yield_bps: escrow.yield_bps,
                     matched_lock_secs: 0,
-                };
+                }
             } else {
-                resolution = YieldResolution {
+                YieldResolution {
                     effective_yield_bps: Self::get_persistent_investor_effective_yield(
                         &env,
                         investor.clone(),
                     )
                     .unwrap_or(escrow.yield_bps),
                     matched_lock_secs: 0,
-                };
-                claim_nb =
-                    Self::get_persistent_investor_claim_not_before(&env, investor.clone());
-                recorded_lock_secs =
-                    Self::get_persistent_investor_committed_lock_secs(&env, investor.clone());
-            }
+                }
+            };
         } else {
             ensure(&env, prev == 0, EscrowError::TieredSecondDeposit);
-            resolution =
-                Self::effective_yield_for_commitment(&env, escrow.yield_bps, committed_lock_secs);
+            resolution = Self::effective_yield_for_commitment(
+                &env,
+                escrow.yield_bps,
+                committed_lock_secs,
+            );
             let now = env.ledger().timestamp();
             claim_nb = if committed_lock_secs == 0 {
                 0u64
@@ -8130,7 +7259,6 @@ impl StarfundEscrow {
         }
 
         Self::set_persistent_investor_contribution(&env, investor.clone(), new_contribution);
-        Self::set_persistent_investor_total_deposited(&env, investor.clone(), total_deposited);
 
         Self::set_persistent_investor_effective_yield(
             &env,
@@ -8138,11 +7266,6 @@ impl StarfundEscrow {
             investor_effective_yield_bps,
         );
         Self::set_persistent_investor_claim_not_before(&env, investor.clone(), claim_nb);
-        Self::set_persistent_investor_committed_lock_secs(
-            &env,
-            investor.clone(),
-            recorded_lock_secs,
-        );
 
         if prev == 0 {
             let already_present = Self::remove_investor_from_index(&env, &investor);
@@ -8245,8 +7368,6 @@ impl StarfundEscrow {
             EscrowError::PartialSettleNoFunds,
         );
 
-        let now = env.ledger().timestamp();
-
         // Transition to funded status early.
         escrow.status = 1;
 
@@ -8268,27 +7389,11 @@ impl StarfundEscrow {
         }
 
         env.storage().instance().set(&DataKey::Escrow, &escrow);
-        env.storage()
-            .instance()
-            .set(&DataKey::PartialSettledAt, &now);
-
-        FundingStateChanged {
-            name: symbol_short!("fund_chg"),
-            invoice_id: escrow.invoice_id.clone(),
-            from_status: 0,
-            to_status: 1,
-            funded_amount: escrow.funded_amount,
-            funding_target: escrow.funding_target,
-            ledger_timestamp: env.ledger().timestamp(),
-            trigger: symbol_short!("part_set"),
-        }
-        .publish(&env);
 
         EscrowPartialSettle {
             name: symbol_short!("part_set"),
             invoice_id: escrow.invoice_id.clone(),
             funded_amount: escrow.funded_amount,
-            partial_settled_at_ledger_timestamp: now,
         }
         .publish(&env);
 
@@ -8340,7 +7445,7 @@ impl StarfundEscrow {
             );
         }
 
-        // This is the nominal base-yield pool; the aggregate claim liability is exposed separately.
+        // Compute settle_pool using the same arithmetic as compute_investor_payout.
         // coupon = funded_amount ├ù yield_bps / 10_000  (floor)
         // settle_pool = funded_amount + coupon
         let coupon = escrow
@@ -8364,6 +7469,7 @@ impl StarfundEscrow {
             EscrowError::InsufficientContractBalance,
         );
 
+        escrow.settle_pool = escrow.funded_amount;
         escrow.status = 2;
 
         env.storage().instance().set(&DataKey::Escrow, &escrow);
@@ -8393,10 +7499,10 @@ impl StarfundEscrow {
 
     /// Batch settle entrypoint: settle multiple escrows in a single call.
     ///
-    /// Each address is processed sequentially and independently. All existing
-    /// [`StarfundEscrow::settle`] invariants (pause gate, legal hold, funded status, maturity
-    /// check, and the once-only [`EscrowError::EscrowAlreadySettled`] guard) are enforced per
-    /// entry. A failure does not revert successful settlements for other addresses.
+    /// Each address is processed sequentially. All existing [`StarfundEscrow::settle`]
+    /// invariants (pause gate, legal hold, funded status, maturity check, and the
+    /// once-only [`EscrowError::EscrowAlreadySettled`] guard) are enforced per entry. The
+    /// entire batch is atomic: if any escrow fails to settle, the entire call reverts.
     ///
     /// # Parameters
     /// - `escrows`: `Vec<Address>` of escrow contract addresses to settle.
@@ -8405,14 +7511,13 @@ impl StarfundEscrow {
     /// - [`EscrowError::SettlementBatchEmpty`] if `escrows` is empty
     /// - [`EscrowError::SettlementBatchTooLarge`] if `escrows.len() > [`MAX_SETTLE_BATCH`]
     ///
-    /// Per-entry failures are reported in the returned vector as
-    /// [`SettlementBatchStatus::FailedContract`] or
-    /// [`SettlementBatchStatus::FailedInvocation`]; they do not abort the batch.
+    /// Per-entry errors (not funded, maturity not reached, legal hold, paused, auth failure)
+    /// terminate the entire batch atomically.
     ///
     /// # Events
     /// One [`EscrowSettled`] per successfully settled escrow (emitted by each target escrow's
     /// [`StarfundEscrow::settle`] call).
-    pub fn settle_batch(env: Env, escrows: Vec<Address>) -> Vec<SettlementBatchOutcome> {
+    pub fn settle_batch(env: Env, escrows: Vec<Address>) {
         let n = escrows.len();
         ensure(&env, n > 0, EscrowError::SettlementBatchEmpty);
         ensure(
@@ -8421,26 +7526,11 @@ impl StarfundEscrow {
             EscrowError::SettlementBatchTooLarge,
         );
 
-        let mut outcomes = Vec::new(&env);
         for i in 0..n {
             let escrow_addr = escrows.get(i).unwrap();
-            let status = match env.try_invoke_contract::<SettlementResult>(
-                &escrow_addr,
-                &symbol_short!("settle"),
-                (),
-            ) {
-                Ok(Ok(_)) => SettlementBatchStatus::Settled,
-                Err(Err(soroban_sdk::InvokeError::Contract(code))) => {
-                    SettlementBatchStatus::FailedContract(code)
-                }
-                _ => SettlementBatchStatus::FailedInvocation,
-            };
-            outcomes.push_back(SettlementBatchOutcome {
-                escrow: escrow_addr,
-                status,
-            });
+            let client = StarfundEscrowClient::new(&env, &escrow_addr);
+            client.settle();
         }
-        outcomes
     }
 
     /// Admin releases funds to the SME up to the remaining obligation, net of the immutable protocol fee.
@@ -8473,13 +7563,8 @@ impl StarfundEscrow {
     pub fn release(env: Env, amount: i128) -> InvoiceEscrow {
         ensure(&env, amount > 0, EscrowError::ReleaseAmountNotPositive);
 
-        guard_not_paused(
-            &env,
-            EscrowError::PausedBlocksRelease,
-            PauseEntry::Withdrawal,
-        );
+        guard_not_paused(&env, EscrowError::PausedBlocksRelease, PauseEntry::Withdrawal);
         guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksRelease);
-        guard_not_disputed(&env, EscrowError::DisputeBlocksRelease);
 
         // Load escrow, but require admin authorization.
         let escrow: InvoiceEscrow = env
@@ -8507,37 +7592,18 @@ impl StarfundEscrow {
             EscrowError::ReleaseExceedsRemaining,
         );
 
-        // Protocol fee calculation with cumulative remainder tracking to prevent truncation loss
-        // across multi-tranche releases. `fee = (amount * fee_bps + accrual_remainder) / 10_000`,
-        // with fractional remainder persisted for the next call.
+        // Immutable protocol fee split. `fee = amount * fee_bps / 10_000` (floor), with the
+        // remainder going to the SME. All arithmetic is checked. Conservation `net + fee == amount`
+        // holds by construction.
         let fee_bps: i64 = env
             .storage()
             .instance()
             .get(&DataKey::ProtocolFeeBps)
             .unwrap_or(0);
-        let accrual_remainder: i128 = env
-            .storage()
-            .instance()
-            .get(&DataKey::FeeAccrualRemainder)
-            .unwrap_or(0);
-
-        let scaled: i128 = amount
+        let fee: i128 = amount
             .checked_mul(fee_bps as i128)
+            .and_then(|scaled| scaled.checked_div(10_000))
             .unwrap_or_else(|| fail(&env, EscrowError::ReleaseFeeArithmeticOverflow));
-        let scaled_plus_accrual: i128 = scaled
-            .checked_add(accrual_remainder)
-            .unwrap_or_else(|| fail(&env, EscrowError::ReleaseFeeArithmeticOverflow));
-
-        let fee: i128 = scaled_plus_accrual.checked_div(10_000)
-            .unwrap_or_else(|| fail(&env, EscrowError::ReleaseFeeArithmeticOverflow));
-        let new_remainder: i128 = scaled_plus_accrual
-            .checked_rem(10_000)
-            .unwrap_or_else(|| fail(&env, EscrowError::ReleaseFeeArithmeticOverflow));
-
-        env.storage()
-            .instance()
-            .set(&DataKey::FeeAccrualRemainder, &new_remainder);
-
         let net: i128 = amount
             .checked_sub(fee)
             .unwrap_or_else(|| fail(&env, EscrowError::ReleaseNetArithmeticUnderflow));
@@ -8566,25 +7632,27 @@ impl StarfundEscrow {
         // State transition and accounting (checks-effects-interactions). `DistributedPrincipal`
         // advances by the full gross `amount` (net + fee), keeping the liability accounting
         // consistent regardless of how principal is split.
-        let prev_distributed: i128 = env
-            .storage()
-            .instance()
-            .get(&DataKey::DistributedPrincipal)
-            .unwrap_or(0);
-        env.storage().instance().set(
-            &DataKey::DistributedPrincipal,
-            &prev_distributed.saturating_add(amount),
-        );
-
         if is_final {
             next_escrow.status = 3;
             env.storage().instance().set(&DataKey::Escrow, &next_escrow);
+
+            let prev_distributed: i128 = env
+                .storage()
+                .instance()
+                .get(&DataKey::DistributedPrincipal)
+                .unwrap_or(0);
+            env.storage().instance().set(
+                &DataKey::DistributedPrincipal,
+                &prev_distributed.saturating_add(amount),
+            );
 
             FinalRelease {
                 name: symbol_short!("fin_rel"),
                 invoice_id: escrow.invoice_id.clone(),
                 amount: net,
                 recipient: sme.clone(),
+                gross: amount,
+                fee,
             }
             .publish(&env);
         } else {
@@ -8593,6 +7661,8 @@ impl StarfundEscrow {
                 invoice_id: escrow.invoice_id.clone(),
                 amount: net,
                 recipient: sme.clone(),
+                gross: amount,
+                fee,
             }
             .publish(&env);
         }
@@ -8647,8 +7717,8 @@ impl StarfundEscrow {
     /// 3. Status == 1 (funded) check.
     /// 4. Contract balance sufficiency check ([`EscrowError::InsufficientContractBalance`]).
     /// 5. Checked fee/net computation.
-    /// 6. Status transition to 3, `DistributedPrincipal` update (by the full gross
-    ///    `funded_amount`), storage write.
+    /// 6. Status transition to 3, `ReleasedAmount` update (to `funded_amount`),
+    ///    `DistributedPrincipal` update (by the full gross `funded_amount`), storage write.
     /// 7. SEP-41 token transfers (fee ΓåÆ treasury, net ΓåÆ SME) with balance-delta verification.
     /// 8. Event emission ([`SmeWithdrew`], carrying `amount = sme_payout` and `fee`).
     ///
@@ -8657,6 +7727,7 @@ impl StarfundEscrow {
     /// - [`EscrowError::WithdrawalNotFunded`] ΓÇö escrow not in funded state.
     /// - [`EscrowError::InsufficientContractBalance`] ΓÇö contract holds less than `funded_amount`.
     /// - [`EscrowError::WithdrawFeeArithmeticOverflow`] ΓÇö `funded_amount * fee_bps` overflowed `i128`.
+    /// - [`EscrowError::WithdrawRemainingArithmeticUnderflow`] ΓÇö `funded_amount - released_amount` underflowed (corrupted state).
     /// - [`EscrowError::WithdrawNetArithmeticUnderflow`] ΓÇö `funded_amount - fee` underflowed (unreachable for in-range `fee_bps`).
     pub fn withdraw(env: Env) -> InvoiceEscrow {
         // Operational pause gate (read-only), before require_auth and orthogonal to legal hold.
@@ -8677,41 +7748,26 @@ impl StarfundEscrow {
             .instance()
             .get(&keys::released_amount())
             .unwrap_or(0);
-        let amount = escrow.funded_amount.checked_sub(released_amount).unwrap();
+        let amount = escrow
+            .funded_amount
+            .checked_sub(released_amount)
+            .unwrap_or_else(|| fail(&env, EscrowError::WithdrawRemainingArithmeticUnderflow));
         ensure(&env, amount > 0, EscrowError::NothingToWithdraw);
         let sme = escrow.sme_address.clone();
 
-        // Protocol fee calculation with cumulative remainder tracking to prevent truncation loss
-        // when withdraw follows multiple release calls. `fee = (amount * fee_bps + accrual_remainder) / 10_000`,
-        // with fractional remainder persisted for accounting consistency.
+        // Immutable protocol fee split. `fee = funded_amount * fee_bps / 10_000` (floor), with the
+        // remainder going to the SME. All arithmetic is checked: `funded_amount` may exceed the
+        // overflow-safe envelope when an escrow is over-funded, so the multiplication is the only
+        // place this can overflow. Conservation `net + fee == funded_amount` holds by construction.
         let fee_bps: i64 = env
             .storage()
             .instance()
             .get(&DataKey::ProtocolFeeBps)
             .unwrap_or(0);
-        let accrual_remainder: i128 = env
-            .storage()
-            .instance()
-            .get(&DataKey::FeeAccrualRemainder)
-            .unwrap_or(0);
-
-        let scaled: i128 = amount
+        let fee: i128 = amount
             .checked_mul(fee_bps as i128)
+            .and_then(|scaled| scaled.checked_div(10_000))
             .unwrap_or_else(|| fail(&env, EscrowError::WithdrawFeeArithmeticOverflow));
-        let scaled_plus_accrual: i128 = scaled
-            .checked_add(accrual_remainder)
-            .unwrap_or_else(|| fail(&env, EscrowError::WithdrawFeeArithmeticOverflow));
-
-        let fee: i128 = scaled_plus_accrual.checked_div(10_000)
-            .unwrap_or_else(|| fail(&env, EscrowError::WithdrawFeeArithmeticOverflow));
-        let new_remainder: i128 = scaled_plus_accrual
-            .checked_rem(10_000)
-            .unwrap_or_else(|| fail(&env, EscrowError::WithdrawFeeArithmeticOverflow));
-
-        env.storage()
-            .instance()
-            .set(&DataKey::FeeAccrualRemainder, &new_remainder);
-
         let net: i128 = amount
             .checked_sub(fee)
             .unwrap_or_else(|| fail(&env, EscrowError::WithdrawNetArithmeticUnderflow));
@@ -8733,6 +7789,14 @@ impl StarfundEscrow {
         // consistent regardless of how principal is split.
         escrow.status = 3;
         env.storage().instance().set(&DataKey::Escrow, &escrow);
+
+        // Withdraw releases the remainder, so cumulative released amount becomes `funded_amount`.
+        let new_released = released_amount
+            .checked_add(amount)
+            .unwrap_or_else(|| fail(&env, EscrowError::FundedAmountOverflow));
+        env.storage()
+            .instance()
+            .set(&keys::released_amount(), &new_released);
 
         let prev_distributed: i128 = env
             .storage()
@@ -8774,6 +7838,7 @@ impl StarfundEscrow {
             amount: net,
             recipient: sme,
             fee,
+            gross: amount,
         }
         .publish(&env);
 
@@ -8810,6 +7875,12 @@ impl StarfundEscrow {
     /// Emits typed [`EscrowError`] codes for legal hold, missing contribution, unsettled escrow,
     /// or an unexpired commitment lock.
     pub fn claim_investor_payout(env: Env, investor: Address) {
+        // Operational pause gate (read-only), orthogonal to legal hold.
+        ensure(
+            &env,
+            !Self::paused_blocks(&env, PauseEntry::Claims),
+            EscrowError::PausedBlocksInvestorClaims,
+        );
         // Operational pause gate (read-only), before require_auth and orthogonal to legal hold.
         guard_not_paused(
             &env,
@@ -8862,25 +7933,35 @@ impl StarfundEscrow {
             payout,
         );
 
+        // Advance DistributedPrincipal by the gross payout so sweep_terminal_dust can enforce
+        // the liability floor: outstanding = settle_pool - distributed_principal.
+        // Each successful claim reduces outstanding by exactly the amount transferred.
+        let prev_distributed: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::DistributedPrincipal)
+            .unwrap_or(0);
+        env.storage().instance().set(
+            &DataKey::DistributedPrincipal,
+            &prev_distributed.saturating_add(payout),
+        );
+
         // Populate event metadata from stored investor position (issue #432).
         let effective_yield_bps = Self::get_persistent_investor_effective_yield(&env, investor.clone())
-            .map(|y| y as u32)
             .unwrap_or(escrow.yield_bps);
         let commitment_lock_secs = Self::get_persistent_investor_committed_lock_secs(&env, investor.clone());
 
         let payout_investor = investor.clone();
         InvestorPayoutClaimed {
             name: symbol_short!("inv_claim"),
-            investor: payout_investor.clone(),
+            investor,
             invoice_id: escrow.invoice_id.clone(),
             payout,
-            effective_yield_bps,
-            commitment_lock_secs,
         }
         .publish(&env);
 
         // Extend TTL after a successful claim
-        extend_ttl_for_activity(&env, &escrow, Some(payout_investor));
+        extend_ttl_for_activity(&env, &escrow, Some(investor.clone()));
     }
 
     /// On-chain read-only view that returns the **claimable payout** for an investor, applying
@@ -8939,6 +8020,37 @@ impl StarfundEscrow {
         Self::compute_investor_payout(env, investor)
     }
 
+    /// Bounded batch form of [`StarfundEscrow::get_claimable_payout`].
+    ///
+    /// Returns the net claimable amount for each address in `investors`, in the same order
+    /// as the input, so dashboards can read a page of investors in one call instead of one
+    /// RPC per investor. Each entry follows the exact gating rules of
+    /// [`StarfundEscrow::get_claimable_payout`] (`0` when any gate blocks a claim).
+    ///
+    /// # Errors
+    ///
+    /// Panics with [`EscrowError::ClaimableReadBatchTooLarge`] when `investors.len()`
+    /// exceeds [`MAX_INVESTOR_READ_BATCH`].
+    ///
+    /// # Authorization
+    ///
+    /// None — pure read; no auth required and no state mutation.
+    pub fn get_claimable_payouts(env: Env, investors: Vec<Address>) -> Vec<i128> {
+        let len = investors.len();
+        ensure(
+            &env,
+            len <= MAX_INVESTOR_READ_BATCH,
+            EscrowError::ClaimableReadBatchTooLarge,
+        );
+
+        let mut result = Vec::new(&env);
+        for i in 0..len {
+            let investor = investors.get(i).unwrap();
+            result.push_back(Self::get_claimable_payout(env.clone(), investor));
+        }
+        result
+    }
+
     /// On-chain read-only pro-rata gross payout for `investor`.
     ///
     /// Derives the **gross payout** (principal share plus `InvestorEffectiveYield`-adjusted
@@ -8946,42 +8058,41 @@ impl StarfundEscrow {
     /// of the math specified in `docs/escrow-pro-rata.md`. Off-chain tooling should call this
     /// view rather than re-implementing the formula to guarantee identical rounding.
     ///
-    /// # Formula and rounding allocation
+    /// # Formula (floor / truncating integer division)
     ///
     /// ```text
     /// coupon       = total_principal × effective_yield_bps / 10_000  (floor)
     /// settle_pool  = total_principal + coupon
     /// gross_payout = contribution × settle_pool / total_principal     (floor)
-    /// if effective_yield_bps > 0 && gross_payout == contribution:
-    ///     gross_payout += 1
     /// ```
     ///
     /// # Rounding residue
     ///
-    /// The pro-rata calculation uses **truncating (floor) integer arithmetic**. When a
-    /// positive yield would otherwise leave an investor with principal only, one token
-    /// base unit is added as the minimum coupon. This may increase the sum of payouts by
-    /// up to one base unit per investor above the floor-rounded pool:
+    /// Both divisions use **truncating (floor) integer arithmetic**, which means each
+    /// investor's payout is rounded down to the nearest base unit. Across all investors
+    /// this produces a cumulative rounding residue:
     ///
     /// ```text
-    /// Σ gross_payout_i ≤ settle_pool + investor_count
+    /// residue = settle_pool − Σ gross_payout_i  (≥ 0)
     /// ```
     ///
-    /// [`StarfundEscrow::get_settlement_pool`] returns the exact aggregate claim liability,
-    /// including these minimum-coupon units. Off-chain tooling should use that view rather
-    /// than the nominal floor-rounded pool when reconciling payouts.
+    /// The residue is bounded by the number of unique investors (at most one base unit
+    /// lost per investor per division step) and is never negative. It accumulates in the
+    /// contract balance after all investors have claimed and is swept by
+    /// [`StarfundEscrow::sweep_terminal_dust`] once the escrow reaches a terminal state.
+    /// Off-chain tooling must account for this residue when reconciling the settlement
+    /// pool against the sum of individual payouts.
     ///
     /// # Returns
     ///
     /// - `0` when [`DataKey::FundingCloseSnapshot`] does not exist (escrow not yet funded).
     /// - `0` when `investor` has no contribution (`DataKey::InvestorContribution` absent or zero).
-    /// - Computed pro-rata payout otherwise, with a one-base-unit minimum coupon for
-    ///   positive yield when floor rounding would otherwise return principal only.
+    /// - Computed floor payout otherwise.
     ///
     /// # Invariant
     ///
-    /// The sum of `compute_investor_payout` is at most the floor-rounded pool plus one
-    /// base unit per investor. [`StarfundEscrow::get_settlement_pool`] reports the exact sum.
+    /// The sum of `compute_investor_payout` over all investors is ≤ `total_principal + coupon`;
+    /// any rounding residual is swept by [`StarfundEscrow::sweep_terminal_dust`].
     ///
     /// # Overflow safety
     ///
@@ -9014,12 +8125,35 @@ impl StarfundEscrow {
         }
 
         // Resolve effective yield: investor-specific tier (set at first deposit) or escrow base.
+        // env.clone(): env is used again after this call for InvestorEffectiveYield read.
         let escrow = Self::get_escrow(env.clone());
         let effective_yield_bps: i64 =
             Self::get_persistent_investor_effective_yield(&env, investor.clone())
                 .unwrap_or(escrow.yield_bps);
 
-        calculate_investor_payout(&env, contribution, total_principal, effective_yield_bps)
+        // coupon = total_principal × effective_yield_bps / 10_000  (truncating floor division)
+        // Rounding: the remainder (total_principal × effective_yield_bps % 10_000) is silently
+        // discarded here. This is intentional — the residue accumulates in the contract balance
+        // and is swept by sweep_terminal_dust after all investors claim.
+        let coupon = total_principal
+            .checked_mul(effective_yield_bps as i128)
+            .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow))
+            .checked_div(10_000)
+            .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
+
+        let settle_pool = total_principal
+            .checked_add(coupon)
+            .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
+
+        // gross_payout = contribution × settle_pool / total_principal  (truncating floor division)
+        // Rounding: each investor's payout is rounded down by at most 1 base unit. The cumulative
+        // residue across all investors (≥ 0) is bounded by the investor count and is swept by
+        // sweep_terminal_dust. See "# Rounding residue" in the function-level doc comment.
+        contribution
+            .checked_mul(settle_pool)
+            .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow))
+            .checked_div(total_principal)
+            .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow))
     }
 
     /// Authoritative on-chain aggregate view of the total settlement pool owed by the SME.
@@ -9031,31 +8165,36 @@ impl StarfundEscrow {
     /// is the exact amount the SME must repay for the contract to remain solvent through the
     /// last [`StarfundEscrow::claim_investor_payout`] call.
     ///
-    /// Solvency invariant:
+    /// Solvency invariant (issue #94):
     ///
     /// ```text
-    /// get_settlement_pool() = Σ_i base_payout_i + floor(Σ_i remainder_i / total_principal)
-    /// Σ_i compute_investor_payout(i) = get_settlement_pool()
+    /// get_settlement_pool() = Σ_i floor(contribution_i × settle_pool_i / total_principal)
+    /// Σ_i claimable payout_i ≤ get_settlement_pool()
     /// ```
     ///
-    /// The sum is the total rational liability rounded down once, with aggregate remainder units
-    /// assigned by descending remainder and funding order as the tie-break.
+    /// The sum is exact (each term is the very same floored integer
+    /// [`StarfundEscrow::compute_investor_payout`] returns), so the pool can never be
+    /// under-funded for tiered escrows.
     ///
     /// # Rounding
     ///
-    /// Each investor starts with a truncating floor payout; the aggregate remainder is then
-    /// assigned to the largest fractional remainders:
+    /// Every term uses truncating (floor) integer division, identical to the per-investor
+    /// formula:
     ///
     /// ```text
     /// settle_pool_i = total_principal + floor(total_principal × effective_yield_bps_i / 10_000)
-    /// base_i        = floor(contribution_i × settle_pool_i / total_principal)
-    /// payout_i      = base_i + largest_remainder_adjustment_i
+    /// payout_i      = contribution_i × settle_pool_i / total_principal   (floor)
     /// ```
     ///
     /// # Base-yield pool vs. tier-weighted pool
     ///
-    /// [`StarfundEscrow::settle`] reports and checks this exact tier-weighted liability in its
-    /// [`SettlementResult`] / [`EscrowSettled`] payload.
+    /// [`StarfundEscrow::settle`] still reports a **base-yield** `settle_pool` in its
+    /// [`SettlementResult`] / [`EscrowSettled`] payload
+    /// (`funded_amount + floor(funded_amount × yield_bps / 10_000)`), computed without
+    /// enumerating investors. That figure is informational only; for an escrow whose investors
+    /// sit at mixed yield tiers it is a **lower bound** on the real liability. Off-chain
+    /// repayment tooling must use this view, not the `settle` return value, to determine how
+    /// much the SME owes.
     ///
     /// # Returns
     ///
@@ -9063,13 +8202,13 @@ impl StarfundEscrow {
     /// - `0` when `total_principal <= 0` (degenerate snapshot).
     /// - The base-yield pool when no investor is recorded in [`DataKey::InvestorIndex`]
     ///   (defensive fallback; a funded escrow always records at least one investor).
-    /// - The aggregate liability rounded down once, otherwise.
+    /// - The sum of all per-investor gross payouts otherwise.
     ///
     /// # Cost
     ///
     /// O(n) over [`DataKey::InvestorIndex`], which is hard-capped at
-    /// [`MAX_UNIQUE_INVESTORS`] by [`StarfundEscrow::fund_impl`]. Both settlement and individual
-    /// payout reads use this O(n) bounded calculation.
+    /// [`MAX_UNIQUE_INVESTORS`] by [`StarfundEscrow::fund_impl`]. This is a read-only view and
+    /// is not on the release path measured by `release_budget_tests`.
     ///
     /// # Overflow safety
     ///
@@ -9125,8 +8264,9 @@ impl StarfundEscrow {
                 .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
         }
 
-        let mut total_base_payouts: i128 = 0;
-        let mut total_remainders: i128 = 0;
+        // Σ payout_i, term-by-term identical to compute_investor_payout so the aggregate
+        // can never under-fund the last claimant.
+        let mut total_liability: i128 = 0;
         for i in 0..index.len() {
             let investor = index.get(i).unwrap();
 
@@ -9142,17 +8282,30 @@ impl StarfundEscrow {
                 Self::get_persistent_investor_effective_yield(&env, investor.clone())
                     .unwrap_or(escrow.yield_bps);
 
-            let payout =
-                calculate_investor_payout(&env, contribution, total_principal, effective_yield_bps);
+            // settle_pool_i = total_principal + floor(total_principal × yield_i / 10_000)
+            let coupon = total_principal
+                .checked_mul(effective_yield_bps as i128)
+                .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow))
+                .checked_div(10_000)
+                .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
+
+            let settle_pool_i = total_principal
+                .checked_add(coupon)
+                .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
+
+            // payout_i = floor(contribution_i × settle_pool_i / total_principal)
+            let payout = contribution
+                .checked_mul(settle_pool_i)
+                .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow))
+                .checked_div(total_principal)
+                .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
 
             total_liability = total_liability
                 .checked_add(payout)
                 .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
         }
 
-        total_base_payouts
-            .checked_add(total_remainders / total_principal)
-            .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow))
+        total_liability
     }
 
     /// Admin-only setter for the invoice maturity timestamp.
@@ -9170,7 +8323,6 @@ impl StarfundEscrow {
     /// - [`EscrowError::MaturityInPast`] if `new_maturity` is in the past and non-zero.
     /// - [`EscrowError::MaturityExceedsMaxHorizon`] if `new_maturity` exceeds current max horizon.
     /// - [`EscrowError::FundingDeadlineAtOrAfterMaturity`] if a funding deadline is configured and `new_maturity <= deadline`.
-    /// - [`EscrowError::MaturityTooCloseToFundingDeadline`] if `new_maturity` is less than 30 days after the funding deadline.
     pub fn update_maturity(env: Env, new_maturity: u64, expected_nonce: u32) -> InvoiceEscrow {
         let mut escrow = Self::load_escrow_require_admin(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
@@ -9195,17 +8347,8 @@ impl StarfundEscrow {
             .instance()
             .get::<DataKey, u64>(&keys::funding_deadline())
         {
-            ensure(
-                &env,
-                deadline < new_maturity,
-                EscrowError::FundingDeadlineAtOrAfterMaturity,
-            );
-            ensure(
-                &env,
-                new_maturity.saturating_sub(deadline)
-                    >= MIN_MATURITY_AFTER_FUNDING_DEADLINE_SECS,
-                EscrowError::MaturityTooCloseToFundingDeadline,
-            );
+            validate_funding_deadline_against_maturity(&env, deadline, new_maturity);
+        }
         }
 
         let old_maturity = escrow.maturity;
@@ -9250,8 +8393,10 @@ impl StarfundEscrow {
     ///
     /// # Returns
     /// The updated [`InvoiceEscrow`] snapshot.
-    pub fn update_yield_bps(env: Env, new_yield_bps: i64) -> InvoiceEscrow {
+    pub fn update_yield_bps(env: Env, new_yield_bps: i64, expected_nonce: u32) -> InvoiceEscrow {
         let mut escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
+        guard_admin_config(&env);
 
         guard_status_eq(&env, escrow.status, 0, EscrowError::YieldBpsUpdateNotOpen);
 
@@ -9309,8 +8454,10 @@ impl StarfundEscrow {
     ///
     /// # Events
     /// Emits [`FundingDeadlineExtended`] with `invoice_id`, `old_deadline`, and `new_deadline`.
-    pub fn extend_funding_deadline(env: Env, new_deadline: u64) -> u64 {
+    pub fn extend_funding_deadline(env: Env, new_deadline: u64, expected_nonce: u32) -> u64 {
         let escrow = Self::load_escrow_require_admin(&env);
+        guard_admin_config(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         guard_status_eq(
             &env,
@@ -9363,8 +8510,7 @@ impl StarfundEscrow {
     /// Update the configured maximum maturity horizon for this escrow instance.
     ///
     /// Only the current admin may call this. The new horizon applies to subsequent
-    /// [`StarfundEscrow::update_maturity`] calls. The new horizon cannot invalidate the
-    /// escrow's currently configured maturity.
+    /// [`StarfundEscrow::update_maturity`] calls; existing maturity values are unaffected.
     ///
     /// Emits [`MaturityMaxHorizonUpdated`] with the old and new horizon values.
     /// Returns the currently configured maximum maturity horizon (seconds from ledger time).
@@ -9386,25 +8532,16 @@ impl StarfundEscrow {
         }
     }
 
-    pub fn update_maturity_max_horizon(env: Env, new_horizon: u64) -> u64 {
+    pub fn update_maturity_max_horizon(env: Env, new_horizon: u64, expected_nonce: u32) -> u64 {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
+        guard_admin_config(&env);
 
         let old_horizon = env
             .storage()
             .instance()
             .get::<DataKey, u64>(&DataKey::MaturityMaxHorizon)
             .unwrap_or(DEFAULT_MATURITY_MAX_HORIZON_SECS);
-
-        let latest_allowed_maturity = env
-            .ledger()
-            .timestamp()
-            .checked_add(new_horizon)
-            .unwrap_or_else(|| fail(&env, EscrowError::MaturityExceedsMaxHorizon));
-        ensure(
-            &env,
-            escrow.maturity <= latest_allowed_maturity,
-            EscrowError::MaturityExceedsMaxHorizon,
-        );
 
         env.storage()
             .instance()
@@ -9423,28 +8560,25 @@ impl StarfundEscrow {
 
     /// Monotonically **raise** the maturity-max-horizon ceiling ΓÇö a forward-only governance lever.
     ///
-    /// Unlike the general [`StarfundEscrow::update_maturity_max_horizon`] setter (which may lower
-    /// the horizon if the current maturity remains within its new limit), this entrypoint guarantees
-    /// the horizon can only ever be raised, never lowered or held equal.
+    /// Unlike the general [`StarfundEscrow::update_maturity_max_horizon`] setter (which accepts any
+    /// value), this entrypoint guarantees the horizon can only ever be raised, never lowered or held
+    /// equal. This supports a "term-extension only" policy and avoids the confusing invalid
+    /// configuration that arises when a horizon is lowered below an already-set maturity.
     ///
     /// # Authorization
     /// Requires the signature of the current [`InvoiceEscrow::admin`].
-    /// Requires the current admin nonce to be supplied for replay protection.
     ///
     /// # Errors
     /// - [`EscrowError::HorizonNotRaised`] if `new_horizon` is not strictly greater than the current
     ///   stored horizon (rejects equal or lower values).
-    /// - [`EscrowError::AdminNonceMismatch`] if `expected_nonce` does not match the current admin
-    ///   nonce.
     ///
     /// # Events
     /// Emits [`MaturityMaxHorizonRaised`] carrying `invoice_id`, the old horizon, and the new horizon.
     ///
     /// # Returns
     /// The newly stored horizon.
-    pub fn raise_maturity_max_horizon(env: Env, new_horizon: u64, expected_nonce: u32) -> u64 {
+    pub fn raise_maturity_max_horizon(env: Env, new_horizon: u64) -> u64 {
         let escrow = Self::load_escrow_require_admin(&env);
-        Self::consume_admin_nonce(&env, expected_nonce);
 
         let old_horizon = env
             .storage()
@@ -9487,8 +8621,9 @@ impl StarfundEscrow {
     ///
     /// # Events
     /// Emits [`MaturityMaxHorizonLowered`] with the old and new horizons.
-    pub fn lower_maturity_max_horizon(env: Env, new_horizon: u64) -> u64 {
+    pub fn lower_maturity_max_horizon(env: Env, new_horizon: u64, expected_nonce: u32) -> u64 {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         let old_horizon = env
             .storage()
@@ -9618,16 +8753,13 @@ impl StarfundEscrow {
             let k = DataKey::InvestorAllowlisted(addr.clone());
             env.storage().persistent().extend_ttl(&k, ttl, ttl);
             // Extend persistent TTL for per-investor persistent keys used by this contract.
-            env.storage().persistent().extend_ttl(
-                &DataKey::InvestorContribution(addr.clone()),
-                ttl,
-                ttl,
-            );
-            env.storage().persistent().extend_ttl(
-                &DataKey::InvestorTotalDeposited(addr.clone()),
-                ttl,
-                ttl,
-            );
+            // InvestorContribution is removed on full unfund, so it may be absent.
+            let contribution_key = DataKey::InvestorContribution(addr.clone());
+            if env.storage().persistent().has(&contribution_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&contribution_key, ttl, ttl);
+            }
             env.storage().persistent().extend_ttl(
                 &DataKey::InvestorEffectiveYield(addr.clone()),
                 ttl,
@@ -9663,9 +8795,8 @@ impl StarfundEscrow {
     ///
     /// For each [`DataKey`] in `keys`:
     ///
-    /// - **Per-investor persistent keys** (`InvestorContribution`, `InvestorTotalDeposited`,
-    ///   `InvestorEffectiveYield`, `InvestorClaimNotBefore`, `InvestorClaimed`,
-    ///   `InvestorAllowlisted`):
+    /// - **Per-investor persistent keys** (`InvestorContribution`, `InvestorEffectiveYield`,
+    ///   `InvestorClaimNotBefore`, `InvestorClaimed`, `InvestorAllowlisted`):
     ///   `env.storage().persistent().extend_ttl(&key, …)` is called **only when the key
     ///   already exists** in persistent storage (guarded by `has()` before the call).
     ///   Absent keys are silently skipped — an investor who has been allowlisted but not
@@ -9699,7 +8830,8 @@ impl StarfundEscrow {
             EscrowError::BumpTtlBatchTooLarge,
         );
 
-        let escrow = Self::load_escrow_require_admin(&env);
+        let _escrow = Self::load_escrow_require_admin(&env);
+        let escrow = Self::get_escrow(env.clone());
         let ttl = get_lifecycle_ttl(&escrow);
 
         for key in keys.iter() {
@@ -9725,12 +8857,7 @@ impl StarfundEscrow {
     /// # Errors
     /// Emits typed [`EscrowError`] codes when the escrow is uninitialized, the replacement is the
     /// same as the current admin, or the proposed address matches a still-pending proposal.
-    pub fn propose_admin(
-        env: Env,
-        new_admin: Address,
-        expected_nonce: u32,
-        validity_window_secs: Option<u64>,
-    ) -> Address {
+    pub fn propose_admin(env: Env, new_admin: Address, expected_nonce: u32) -> Address {
         let escrow = Self::load_escrow_require_admin(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
 
@@ -9743,12 +8870,12 @@ impl StarfundEscrow {
         // Prevent proposing the contract address itself as admin (issue #251)
         ensure(
             &env,
-            new_admin.clone() != Address::from_contract_id(&env),
+            new_admin != env.current_contract_address(),
             EscrowError::ProposedAdminIsContractAddress,
         );
 
         // Preserve the init-time role separation: the nominee must not collide with
-        // the current SME or treasury (issue #430).
+        // the current SME, payer, treasury, or contract address (issues #430, #490).
         Self::ensure_admin_candidate_distinct_from_roles(&env, &escrow, &new_admin);
 
         let previous_pending: Option<Address> =
@@ -9768,10 +8895,11 @@ impl StarfundEscrow {
             .publish(&env);
         }
 
+        let window = validity_window_secs.unwrap_or(DEFAULT_ADMIN_PROPOSAL_VALIDITY_SECS);
         let expiry = env
             .ledger()
             .timestamp()
-            .saturating_add(window);
+            .saturating_add(DEFAULT_ADMIN_PROPOSAL_VALIDITY_SECS);
 
         env.storage()
             .instance()
@@ -9791,7 +8919,7 @@ impl StarfundEscrow {
         new_admin
     }
 
-    /// Accept a pending admin handover -- step 2 of a two-step handover.
+    /// Accept a pending admin handover ΓÇö step 2 of a two-step handover.
     ///
     /// The address stored in [`DataKey::PendingAdmin`] must authorize this call. On success, the
     /// successor is promoted into [`InvoiceEscrow::admin`], and the pending proposal keys
@@ -9830,11 +8958,6 @@ impl StarfundEscrow {
         pending.require_auth();
 
         let mut escrow = Self::get_escrow(env.clone());
-
-        // Recheck the role separation policy at acceptance time: SME and treasury may
-        // have changed since the proposal was created (issue #430).
-        Self::ensure_admin_candidate_distinct_from_roles(&env, &escrow, &pending);
-
         let prior_admin = escrow.admin.clone();
         escrow.admin = pending.clone();
 
@@ -9867,7 +8990,11 @@ impl StarfundEscrow {
     /// integrations to call `propose_admin` followed by `accept_admin`.
     #[deprecated(note = "use propose_admin followed by accept_admin")]
     pub fn transfer_admin(env: Env, new_admin: Address, expected_nonce: u32) -> InvoiceEscrow {
-        Self::propose_admin(env.clone(), new_admin.clone(), expected_nonce, None);
+        Self::propose_admin(
+            env.clone(),
+            new_admin.clone(),
+            expected_nonce,
+        );
 
         // Re-read after the propose_admin delegation so the deprecation event
         // carries the exact `invoice_id` indexers will see in the prior
@@ -9898,7 +9025,7 @@ impl StarfundEscrow {
     ///
     /// # Errors
     ///
-    /// - [`EscrowError::NoPendingAdmin`] -- no proposal exists; nothing to cancel.
+    /// - [`EscrowError::NoPendingAdmin`] ΓÇö no proposal exists; nothing to cancel.
     ///
     /// # Returns
     ///
@@ -9951,25 +9078,11 @@ impl StarfundEscrow {
     /// - [`EscrowError::NoPendingAdmin`] if no proposal is pending (including a repeated
     ///   recovery after a successful recovery).
     /// - [`EscrowError::AdminRecoveryNotExpired`] if the proposal timelock has not elapsed.
-    /// - [`EscrowError::RecoverAdminReasonTooLong`] if the reason exceeds [`MAX_RECOVER_ADMIN_REASON_LEN`].
-    /// - [`EscrowError::AdminNonceMismatch`] if `expected_nonce` does not match the stored admin nonce.
     ///
     /// # Events
     /// Emits [`AdminRecoveredEvent`] (topic: `adm_rec`).
-    pub fn recover_admin(env: Env, reason: String, expected_nonce: u32) -> Address {
-        // Load escrow without requiring current admin auth (enables recovery when admin key is lost).
-        let escrow: InvoiceEscrow = env
-            .storage()
-            .instance()
-            .get(&DataKey::Escrow)
-            .unwrap_or_else(|| fail(&env, EscrowError::EscrowNotInitialized));
-
-        // Validate reason string length to prevent storage rent griefing.
-        ensure(
-            &env,
-            (reason.len() as u32) <= MAX_RECOVER_ADMIN_REASON_LEN,
-            EscrowError::RecoverAdminReasonTooLong,
-        );
+    pub fn recover_admin(env: Env, reason: String) -> Address {
+        let escrow = Self::load_escrow_require_admin(&env);
 
         let pending: Option<Address> = env.storage().instance().get(&DataKey::PendingAdmin);
         ensure(&env, pending.is_some(), EscrowError::NoPendingAdmin);
@@ -9982,14 +9095,6 @@ impl StarfundEscrow {
             .unwrap_or_else(|| fail(&env, EscrowError::AdminRecoveryNotExpired));
         let now = env.ledger().timestamp();
         ensure(&env, now > expiry, EscrowError::AdminRecoveryNotExpired);
-
-        // Issue #431: expired-proposal cleanup is permissionless and must NOT consume the
-        // shared administrative nonce. Consuming it here would let an unrelated caller
-        // invalidate an already-prepared authenticated admin invocation. Replay protection
-        // for this entrypoint is provided by the one-shot removal of the pending proposal
-        // below (a repeated call fails with `NoPendingAdmin`). `expected_nonce` is retained
-        // for ABI compatibility but is intentionally not consumed.
-        let _ = expected_nonce;
 
         env.storage().instance().remove(&DataKey::PendingAdmin);
         env.storage()
@@ -10005,20 +9110,10 @@ impl StarfundEscrow {
         }
         .publish(&env);
 
-        // Emit an explicit cleanup-authority event so indexers can distinguish
-        // permissionless expired-proposal cleanup from authenticated admin actions.
-        AdminProposalCleanedUp {
-            name: symbol_short!("adm_cln"),
-            invoice_id: escrow.invoice_id,
-            cleaned_pending: pending.clone(),
-            permissionless: true,
-        }
-        .publish(&env);
-
         pending
     }
 
-    /// Propose a new payer address via emergency recovery -- step 1 of a two-step payer handover.
+    /// Propose a new payer address via emergency recovery ΓÇö step 1 of a two-step payer handover.
     ///
     /// The admin may propose a new payer when the current payer key is lost or compromised.
     /// Unlike [`StarfundEscrow::rotate_payer`], which requires the current payer's authorization,
@@ -10036,6 +9131,7 @@ impl StarfundEscrow {
     /// - `new_payer`: the proposed successor payer address.
     /// - `validity_window_secs`: optional override for the proposal expiry window (seconds from now).
     ///   If `None`, defaults to [`DEFAULT_PAYER_PROPOSAL_VALIDITY_SECS`] (3 days).
+    ///   Must lie within [`MIN_PAYER_PROPOSAL_VALIDITY_SECS`]..=[`MAX_PAYER_PROPOSAL_VALIDITY_SECS`].
     ///
     /// # Constraints
     /// - Status must be 0 (open) or 1 (funded). Payer recovery is not allowed after settlement/withdrawal.
@@ -10046,6 +9142,9 @@ impl StarfundEscrow {
     /// # Errors
     /// - [`EscrowError::PayerRecoveryNotOpen`] if status is not 0 or 1.
     /// - [`EscrowError::NewPayerSameAsCurrent`] if `new_payer == current payer`.
+    /// - [`EscrowError::PayerProposalValidityTooShort`] if the window is below the 1-hour floor.
+    /// - [`EscrowError::PayerProposalValidityTooLong`] if the window exceeds the 30-day ceiling.
+    /// - [`EscrowError::AdminNonceMismatch`] if `expected_nonce` does not match the stored admin nonce.
     ///
     /// # Events
     /// Emits [`PayerRecoveryProposed`] carrying `invoice_id`, `current_payer`, and `pending_payer`.
@@ -10056,8 +9155,10 @@ impl StarfundEscrow {
         env: Env,
         new_payer: Address,
         validity_window_secs: Option<u64>,
+        expected_nonce: u32,
     ) -> Address {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         ensure(
             &env,
@@ -10072,6 +9173,16 @@ impl StarfundEscrow {
         );
 
         let window = validity_window_secs.unwrap_or(DEFAULT_PAYER_PROPOSAL_VALIDITY_SECS);
+        ensure(
+            &env,
+            window >= MIN_PAYER_PROPOSAL_VALIDITY_SECS,
+            EscrowError::PayerProposalValidityTooShort,
+        );
+        ensure(
+            &env,
+            window <= MAX_PAYER_PROPOSAL_VALIDITY_SECS,
+            EscrowError::PayerProposalValidityTooLong,
+        );
         let expiry = env.ledger().timestamp().saturating_add(window);
 
         env.storage()
@@ -10082,7 +9193,7 @@ impl StarfundEscrow {
             .set(&DataKey::PendingPayerExpiry, &expiry);
 
         PayerRecoveryProposed {
-            name: symbol_short!("payer_prp"),
+            name: symbol_short!("payr_prop"),
             invoice_id: escrow.invoice_id.clone(),
             current_payer: escrow.payer.clone(),
             pending_payer: new_payer.clone(),
@@ -10092,7 +9203,7 @@ impl StarfundEscrow {
         new_payer
     }
 
-    /// Accept a pending payer recovery proposal -- step 2 of a two-step payer handover.
+    /// Accept a pending payer recovery proposal ΓÇö step 2 of a two-step payer handover.
     ///
     /// The address stored in [`DataKey::PendingPayer`] must authorize this call. On success,
     /// the pending payer is promoted into [`InvoiceEscrow::payer`], and the pending proposal
@@ -10125,7 +9236,11 @@ impl StarfundEscrow {
 
         pending.require_auth();
 
-        if let Some(expiry) = env.storage().instance().get(&DataKey::PendingPayerExpiry) {
+        if let Some(expiry) = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingPayerExpiry)
+        {
             let now = env.ledger().timestamp();
             ensure(&env, now <= expiry, EscrowError::PayerProposalExpired);
         }
@@ -10156,7 +9271,7 @@ impl StarfundEscrow {
         escrow
     }
 
-    /// Cancel a pending payer recovery proposal -- admin-only abort.
+    /// Cancel a pending payer recovery proposal ΓÇö admin-only abort.
     ///
     /// Removes [`DataKey::PendingPayer`] and [`DataKey::PendingPayerExpiry`] so the previously
     /// nominated address can no longer call [`StarfundEscrow::accept_payer_recovery`]. The current
@@ -10168,14 +9283,16 @@ impl StarfundEscrow {
     ///
     /// # Errors
     /// - [`EscrowError::NoPendingPayer`] if no payer recovery proposal exists; nothing to cancel.
+    /// - [`EscrowError::AdminNonceMismatch`] if `expected_nonce` does not match the stored admin nonce.
     ///
     /// # Events
     /// Emits [`PendingPayerCancelled`] carrying `invoice_id` and `cancelled_pending`.
     ///
     /// # Returns
     /// Void (for admin acknowledgment; use the event or a separate read for the cancelled address).
-    pub fn cancel_pending_payer(env: Env) {
+    pub fn cancel_pending_payer(env: Env, expected_nonce: u32) {
         let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         let pending: Option<Address> = env.storage().instance().get(&DataKey::PendingPayer);
         ensure(&env, pending.is_some(), EscrowError::NoPendingPayer);
@@ -10218,26 +9335,8 @@ impl StarfundEscrow {
 
         guard_status_eq(&env, escrow.status, 0, EscrowError::CancelFundingNotOpen);
 
-        let pending_callbacks = Self::pending_callback_nonces(&env);
-        let mut index = 0;
-        while index < pending_callbacks.len() {
-            let nonce = pending_callbacks.get(index).unwrap();
-            env.storage()
-                .instance()
-                .remove(&DataKey::CallbackContext(nonce));
-            index += 1;
-        }
-        env.storage()
-            .instance()
-            .remove(&DataKey::PendingCallbackNonces);
-
         escrow.status = 4;
         env.storage().instance().set(&DataKey::Escrow, &escrow);
-
-        // Extend storage TTL so investors have adequate time to submit refund() transactions
-        // before contract storage expires. Mirrors the pattern used in settle(), withdraw(),
-        // partial_settle(), and fund_impl().
-        extend_ttl_for_activity(&env, &escrow, None);
 
         FundingCancelled {
             name: symbol_short!("fund_can"),
@@ -10261,7 +9360,17 @@ impl StarfundEscrow {
     /// Emits typed [`EscrowError`] codes when the escrow is not cancelled, the investor has no
     /// refundable contribution, initialized token data is missing, or the refund transfer fails
     /// token-balance invariants.
+    ///
+    /// # Gate policy
+    /// Refunds are investor money-out flows, so they are gated like [`StarfundEscrow::claim_investor_payout`]:
+    /// - Operational pause ([`PauseEntry::Claims`]) → [`EscrowError::PausedBlocksRefund`]
+    /// - Compliance legal hold → [`EscrowError::LegalHoldBlocksRefund`]
+    /// - Active dispute → [`EscrowError::DisputeBlocksRefund`]
     pub fn refund(env: Env, investor: Address) {
+        // Operational pause and legal hold are checked before require_auth, mirroring
+        // claim_investor_payout, so a held escrow rejects refunds regardless of the caller.
+        guard_not_paused(&env, EscrowError::PausedBlocksRefund, PauseEntry::Claims);
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksRefund);
         guard_not_disputed(&env, EscrowError::DisputeBlocksRefund);
         Self::refund_impl(&env, investor, false);
     }
@@ -10272,22 +9381,16 @@ impl StarfundEscrow {
     /// skipped silently (batch mode). Otherwise a zero contribution fails with
     /// [`EscrowError::NoContributionToRefund`].
     fn refund_impl(env: &Env, investor: Address, skip_zero_contribution: bool) {
-        // Check contribution before requiring auth in batch mode (issue #435).
-        // This avoids requiring signature for entries that will be safely skipped.
-        if skip_zero_contribution {
-            let amount: i128 = Self::get_persistent_investor_contribution(env, investor.clone());
-            if amount <= 0 {
-                return;
-            }
-        }
-
         investor.require_auth();
 
         let escrow = Self::get_escrow(env.clone());
         guard_status_eq(env, escrow.status, 4, EscrowError::RefundNotCancelled);
 
         let amount: i128 = Self::get_persistent_investor_contribution(env, investor.clone());
-        if amount <= 0 && !skip_zero_contribution {
+        if amount <= 0 {
+            if skip_zero_contribution {
+                return;
+            }
             fail(env, EscrowError::NoContributionToRefund);
         }
 
@@ -10307,6 +9410,10 @@ impl StarfundEscrow {
             &DataKey::DistributedPrincipal,
             &prev_distributed.saturating_add(amount),
         );
+
+        // Extend TTL for the contract instance and this investor's persistent refund keys so
+        // their state does not expire before or after the refund is recorded.
+        extend_ttl_for_activity(env, &escrow, Some(investor.clone()));
 
         let token_addr = Self::funding_token_or_fail(env);
         let this = env.current_contract_address();
@@ -10336,7 +9443,7 @@ impl StarfundEscrow {
     /// per entry.
     ///
     /// Already-refunded entries (where [`DataKey::InvestorRefunded`] is already `true`) are
-    /// **skipped** without failing the batch -- this makes the entrypoint idempotent and
+    /// **skipped** without failing the batch ΓÇö this makes the entrypoint idempotent and
     /// allows relayer-style retry without needing to prune the list.
     ///
     /// # Parameters
@@ -10346,7 +9453,7 @@ impl StarfundEscrow {
     /// - [`EscrowError::RefundBatchEmpty`] if `investors` is empty
     /// - [`EscrowError::RefundBatchTooLarge`] if `investors.len() > [`MAX_REFUND_BATCH`]
     ///
-    /// Per-entry errors (non-cancelled status, auth failure) are **not** silently skipped -- they
+    /// Per-entry errors (non-cancelled status, auth failure) are **not** silently skipped ΓÇö they
     /// terminate the entire batch. Entries with no recorded contribution (zero balance) and
     /// already-refunded entries (where [`DataKey::InvestorRefunded`] is `true`) are safely skipped.
     ///
@@ -10361,6 +9468,9 @@ impl StarfundEscrow {
             n <= MAX_REFUND_BATCH,
             EscrowError::RefundBatchTooLarge,
         );
+        // Same pause and legal-hold gates as refund(); checked once for the whole batch.
+        guard_not_paused(&env, EscrowError::PausedBlocksRefund, PauseEntry::Claims);
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksRefund);
 
         for i in 0..n {
             let investor = investors.get(i).unwrap();
@@ -10393,15 +9503,21 @@ impl StarfundEscrow {
     ///
     /// When the investor's contribution reaches zero the `DataKey::UniqueFunderCount` is
     /// decremented by one (floor: 0, via saturating arithmetic). Status always remains 0;
-    /// `unfund` never triggers a state transition in either direction. Any withdrawal
-    /// invalidates the investor's previous commitment tier for the remaining contribution.
+    /// `unfund` never triggers a state transition in either direction.
+    ///
+    /// Tier-state policy: a partial unfund (residual contribution > 0) preserves the
+    /// investor's persisted tier state (effective yield, claim-not-before, committed lock).
+    /// The residual keeps its original tier, so a later `fund` continues to earn that yield.
+    /// Only a full unfund (residual contribution == 0) clears the tier state, so a later
+    /// deposit re-qualifies for the current yield tier.
     ///
     /// # Parameters
     /// - `investor`: The address whose contribution is being reduced. Must match `require_auth`.
-    /// - `amount`: The positive amount to withdraw (must be <= recorded contribution).
+    /// - `amount`: The positive amount to withdraw (must be Γëñ recorded contribution).
     ///
     /// # Errors
     /// - [`EscrowError::UnfundEscrowNotOpen`] if `status != 0`.
+    /// - [`EscrowError::PausedBlocksUnfund`] if the operational pause blocks the funding scope.
     /// - [`EscrowError::UnfundLegalHoldActive`] if a compliance hold is currently active.
     /// - [`EscrowError::UnfundAmountNotPositive`] if `amount <= 0`.
     /// - [`EscrowError::OverWithdrawal`] if `amount` exceeds the investor's contribution.
@@ -10411,6 +9527,7 @@ impl StarfundEscrow {
     /// # Events
     /// Emits [`EscrowUnfunded`] on success.
     pub fn unfund(env: Env, investor: Address, amount: i128) -> InvoiceEscrow {
+        guard_not_paused(&env, EscrowError::PausedBlocksUnfund, PauseEntry::Funding);
         ensure(&env, amount > 0, EscrowError::UnfundAmountNotPositive);
 
         // 1. Status guard (read-only; checked before auth to fail fast).
@@ -10457,8 +9574,18 @@ impl StarfundEscrow {
             .unwrap_or_else(|| fail(&env, EscrowError::OverWithdrawal));
 
         // 6. Effects ΓÇö update contribution (checks-effects-interactions).
-        Self::set_persistent_investor_contribution(&env, investor.clone(), remaining_contribution);
-        Self::clear_persistent_investor_tier_state(&env, investor.clone());
+        // A full unfund removes the key rather than persisting a zero, so no stale
+        // rent-bearing entry is left behind. Reads default to 0 when absent.
+        if remaining_contribution == 0 {
+            env.storage()
+                .persistent()
+                .remove(&keys::investor_contribution(investor.clone()));
+            // Tier state is cleared only when the investor's position is fully withdrawn.
+            Self::clear_persistent_investor_tier_state(&env, investor.clone());
+        } else {
+            Self::set_persistent_investor_contribution(&env, investor.clone(), remaining_contribution);
+            // Tier state is kept on partial unfunds so the residual retains its yield tier.
+        }
 
         // 7. Clear the investor registration when the contribution reaches zero.
         // This keeps the paginated investor index and the distinct-funder count aligned,
@@ -10474,6 +9601,7 @@ impl StarfundEscrow {
                 .instance()
                 .set(&keys::unique_funder_count(), &cur.saturating_sub(1));
             Self::remove_investor_from_index(&env, &investor);
+            Self::clear_persistent_investor_tier_state(&env, investor.clone());
         }
 
         // 8. Persist updated escrow.
@@ -10494,15 +9622,17 @@ impl StarfundEscrow {
         // 10. Event emission.
         let timestamp = env.ledger().timestamp();
         EscrowUnfunded {
-            name: symbol_short!("unfund"),
-            investor: investor.clone(),
+            name: symbol_short!("unfunded"),
             invoice_id: escrow.invoice_id.clone(),
+            investor: investor.clone(),
             amount,
             remaining_contribution,
             new_funded_amount,
             timestamp,
         }
         .publish(&env);
+
+        extend_ttl_for_activity(&env, &escrow, Some(investor.clone()));
 
         escrow
     }
@@ -10515,11 +9645,7 @@ impl StarfundEscrow {
         let n = entries.len();
 
         ensure(&env, n > 0, EscrowError::UnfundBatchEmpty);
-        ensure(
-            &env,
-            n <= MAX_UNFUND_BATCH,
-            EscrowError::UnfundBatchTooLarge,
-        );
+        ensure(&env, n <= MAX_UNFUND_BATCH, EscrowError::UnfundBatchTooLarge);
 
         for i in 0..n {
             let (address_i, _) = entries.get(i).unwrap();
@@ -10550,11 +9676,10 @@ impl StarfundEscrow {
             .unwrap_or(false)
     }
 
-    /// Total principal already distributed via [`StarfundEscrow::release`],
-    /// [`StarfundEscrow::withdraw`], or [`StarfundEscrow::refund`].
+    /// Total principal already returned to investors via [`StarfundEscrow::refund`].
     ///
     /// Used by [`StarfundEscrow::sweep_terminal_dust`] to compute outstanding liabilities.
-    /// Absent -> `0` (no principal has been distributed).
+    /// Absent ΓçÆ `0` (no refunds have occurred).
     pub fn get_distributed_principal(env: Env) -> i128 {
         env.storage()
             .instance()
@@ -10583,11 +9708,12 @@ impl StarfundEscrow {
     /// surplus               = token_balance - outstanding_liability
     /// ```
     ///
-    /// In withdrawn (`3`) and cancelled (`4`) states, this is the same floor enforced by
-    /// `sweep_terminal_dust`. `release`, `withdraw`, and `refund` each increment
-    /// `distributed_principal` atomically with their transfers. In settled (`2`) state, the
-    /// result is informational; dust sweeping does not apply this principal floor.
-    /// `surplus` is negative in a deficit.
+    /// so a caller's view of "what may be swept" never disagrees with the on-chain
+    /// invariant. In settled (`2`) and withdrawn (`3`) states `distributed_principal`
+    /// stays `0` by design, so `outstanding_liability` reflects the full
+    /// `funded_amount`; the reported `surplus` is therefore never larger than what
+    /// `sweep_terminal_dust` would actually permit (it only applies the floor in the
+    /// cancelled state `4`). `surplus` is negative in a deficit.
     ///
     /// This is a pure read: no authorization, no storage writes. All arithmetic is
     /// saturating, so the view cannot panic on extreme balances or amounts.
@@ -10605,10 +9731,7 @@ impl StarfundEscrow {
             .get(&DataKey::DistributedPrincipal)
             .unwrap_or(0);
 
-        // Liability is the approved calculation shared with `sweep_terminal_dust`:
-        // `max(funded_amount - distributed_principal, 0)`. `InvoiceEscrow` has no
-        // settlement-pool member (and its XDR layout must stay unchanged), so the
-        // liability is always derived from stored principal accounting.
+        // Same formula as sweep_terminal_dust's liability floor, floored at zero.
         let outstanding_liability = escrow.funded_amount.saturating_sub(distributed).max(0);
 
         let token_addr = Self::funding_token_or_fail(&env);
@@ -10628,42 +9751,77 @@ impl StarfundEscrow {
     /// Register a pending cross-contract callback with an authorized origin contract and expected phase.
     ///
     /// Allocates the next monotonic invocation nonce, stores the [`CallbackContext`] in instance
-    /// storage, and emits [`CallbackRegisteredEvent`].
-    ///
-    /// # Supported origin address kinds
-    ///
-    /// `origin` must be an **external** contract address (or an account address acting as a
-    /// cross-contract caller). The escrow's own address
-    /// ([`Env::current_contract_address`]) is **not** a supported origin: there is no external
-    /// authorization workflow for a self-origin callback, so such registrations would only create
-    /// unusable pending state. Self-origin registration is rejected with
-    /// [`EscrowError::CallbackOriginIsSelf`] **before** any nonce is allocated.
-    ///
-    /// # Lifetime policy
-    ///
-    /// Registrations are **valid indefinitely** once created: there is no implicit expiry and
-    /// [`CallbackContext::created_at`] is informational only (it is never used to reject
-    /// execution). A pending callback remains executable until it is consumed by
-    /// [`StarfundEscrow::execute_callback`], retired by the admin via
-    /// [`StarfundEscrow::cancel_callback`], or cleared wholesale when the escrow is cancelled
-    /// ([`StarfundEscrow::cancel_funding`]). Operators who need bounded outstanding
-    /// authorizations should cancel obsolete registrations explicitly.
+    /// storage.
     ///
     /// # Authorization
     /// Requires the signature of the current [`InvoiceEscrow::admin`].
     ///
     /// # Errors
     /// - [`EscrowError::EscrowNotInitialized`] if escrow storage is missing.
-    /// - [`EscrowError::CallbackOnTerminalEscrow`] if the escrow is not in an active lifecycle
-    ///   state (only Open = 0 or Funded = 1 are permitted).
-    /// - [`EscrowError::CallbackOriginIsSelf`] if `origin` is this contract's own address.
+    /// - [`EscrowError::CallbackAfterCancellation`] if the escrow status is 4 (cancelled).
     ///
     /// # Returns
     /// The allocated unique invocation nonce (`u64`).
-    ///
-    /// Implementation lives in [`crate::callback`] (issue #388).
+        /// Shared paginated-window helper for read views.
+    fn paginate_window(start: u32, limit: u32, ceiling: u32, len: u32) -> Option<(u32, u32)> {
+        if len == 0 || limit == 0 || start >= len { return None; }
+        let effective_limit = limit.min(ceiling);
+        let end = start.saturating_add(effective_limit).min(len);
+        if end <= start { return None; }
+        Some((start, end))
+    }
+    /// Role-separation guard shared by admin nomination and acceptance.
+    fn ensure_admin_candidate_distinct_from_roles(env: &Env, escrow: &InvoiceEscrow, candidate: &Address) {
+        ensure(env, *candidate != escrow.sme_address, EscrowError::RoleAddressesMustBeDistinct);
+        ensure(env, *candidate != escrow.payer, EscrowError::RoleAddressesMustBeDistinct);
+        let treasury: Address = env.storage().instance().get(&DataKey::Treasury).unwrap_or_else(|| fail(env, EscrowError::TreasuryNotSet));
+        ensure(env, *candidate != treasury, EscrowError::RoleAddressesMustBeDistinct);
+    }
     pub fn register_callback(env: Env, origin: Address, phase: u32) -> u64 {
-        crate::callback::register_callback(&env, origin, phase)
+        let escrow = Self::load_escrow_require_admin(&env);
+
+        ensure(
+            &env,
+            escrow.status != 4,
+            EscrowError::CallbackAfterCancellation,
+        );
+
+        let current_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::CallbackNonce)
+            .unwrap_or(0);
+        let next_nonce = current_nonce
+            .checked_add(1)
+            .unwrap_or_else(|| fail(&env, EscrowError::FundedAmountOverflow));
+
+        env.storage()
+            .instance()
+            .set(&DataKey::CallbackNonce, &next_nonce);
+
+        let now = env.ledger().timestamp();
+        let context = CallbackContext {
+            origin: origin.clone(),
+            nonce: next_nonce,
+            phase,
+            created_at: now,
+            consumed: false,
+        };
+
+        env.storage()
+            .instance()
+            .set(&DataKey::CallbackContext(next_nonce), &context);
+
+        CallbackRegisteredEvent {
+            name: symbol_short!("cb_reg"),
+            invoice_id: escrow.invoice_id,
+            origin,
+            nonce: next_nonce,
+            phase,
+        }
+        .publish(&env);
+
+        next_nonce
     }
 
     /// Execute and consume a registered cross-contract callback.
@@ -10676,8 +9834,7 @@ impl StarfundEscrow {
     /// 5. The registered `nonce` matches the supplied `nonce`.
     /// 6. The registered `phase` matches the supplied `phase`.
     ///
-    /// State mutation: marks `consumed = true` on the context and updates storage atomically
-    /// before emitting [`CallbackExecutedEvent`].
+    /// State mutation: marks `consumed = true` on the context and updates storage atomically.
     ///
     /// # Authorization
     /// Requires authorization from `origin` (`origin.require_auth()`).
@@ -10692,58 +9849,50 @@ impl StarfundEscrow {
     ///
     /// # Returns
     /// The updated [`CallbackContext`] snapshot with `consumed == true`.
-    ///
-    /// Implementation lives in [`crate::callback`] (issue #388).
     pub fn execute_callback(env: Env, nonce: u64, origin: Address, phase: u32) -> CallbackContext {
-        crate::callback::execute_callback(&env, nonce, origin, phase)
-    }
+        let escrow = Self::get_escrow(env.clone());
 
-    /// Cancel a pending callback registration (admin-only retirement of obsolete callbacks).
-    ///
-    /// Removes the pending index entry for the callback matching `origin` and `phase`, deletes
-    /// its [`CallbackContext`], and emits [`CallbackCancelledEvent`]. Other pending callbacks are
-    /// left untouched. After cancellation, [`StarfundEscrow::execute_callback`] for the retired
-    /// nonce fails with [`EscrowError::CallbackCancelled`].
-    ///
-    /// # Authorization
-    /// Requires the signature of the current [`InvoiceEscrow::admin`].
-    ///
-    /// # Errors
-    /// - [`EscrowError::EscrowNotInitialized`] if escrow storage is missing.
-    /// - [`EscrowError::CallbackNotFound`] if no pending callback matches `origin` and `phase`.
-    ///
-    /// # Returns
-    /// The cancelled invocation nonce (`u64`).
-    pub fn cancel_callback(env: Env, origin: Address, phase: u32) -> u64 {
-        let escrow = Self::load_escrow_require_admin(&env);
+        ensure(
+            &env,
+            escrow.status != 4,
+            EscrowError::CallbackAfterCancellation,
+        );
 
-        let pending = Self::pending_callback_nonces(&env);
-        let mut cancelled: Option<u64> = None;
-        let mut index = 0;
-        while index < pending.len() {
-            let nonce = pending.get(index).unwrap();
-            let context: Option<CallbackContext> = env
-                .storage()
-                .instance()
-                .get(&DataKey::CallbackContext(nonce));
-            if let Some(context) = context {
-                if !context.consumed && context.origin == origin && context.phase == phase {
-                    cancelled = Some(nonce);
-                    break;
-                }
-            }
-            index += 1;
-        }
+        origin.require_auth();
 
-        let nonce = cancelled.unwrap_or_else(|| fail(&env, EscrowError::CallbackNotFound));
+        let mut context: CallbackContext = env
+            .storage()
+            .instance()
+            .get(&DataKey::CallbackContext(nonce))
+            .unwrap_or_else(|| fail(&env, EscrowError::CallbackNotFound));
 
+        ensure(&env, !context.consumed, EscrowError::CallbackReplayed);
+
+        ensure(
+            &env,
+            context.origin == origin,
+            EscrowError::CallbackWrongOrigin,
+        );
+
+        ensure(
+            &env,
+            context.nonce == nonce,
+            EscrowError::CallbackWrongNonce,
+        );
+
+        ensure(
+            &env,
+            context.phase == phase,
+            EscrowError::CallbackWrongPhase,
+        );
+
+        context.consumed = true;
         env.storage()
             .instance()
-            .remove(&DataKey::CallbackContext(nonce));
-        Self::remove_pending_callback_nonce(&env, nonce);
+            .set(&DataKey::CallbackContext(nonce), &context);
 
-        CallbackCancelledEvent {
-            name: symbol_short!("cb_can"),
+        CallbackExecutedEvent {
+            name: symbol_short!("cb_exec"),
             invoice_id: escrow.invoice_id,
             origin,
             nonce,
@@ -10751,27 +9900,11 @@ impl StarfundEscrow {
         }
         .publish(&env);
 
-        nonce
+        context
     }
 
     /// Read-only view returning the registered callback context for a given invocation `nonce`.
     /// Returns `None` if no callback was registered with this nonce.
-    ///
-    /// # Paginated reads are not snapshot-isolated
-    ///
-    /// Offset-based paginated getters (for example [`StarfundEscrow::get_investors`]) read the
-    /// live index on every call and carry **no snapshot token**. If the index mutates between
-    /// two page reads ΓÇö an allowlist removal, an `unfund`, or a new investor ΓÇö later offsets
-    /// shift and a naive scan can **skip or repeat** entries. Clients must either:
-    ///
-    /// 1. pin every page read to a single ledger (simulate all pages against the same ledger
-    ///    sequence when the RPC supports ledger-pinned simulation), or
-    /// 2. reconcile across ledgers: record the ledger sequence of each page, and if it changes
-    ///    mid-scan, discard the scan and retry from offset `0` (bounded retries).
-    ///
-    /// Example: investors `[A, B, C]` are read with `limit = 2` ΓåÆ page 1 `[A, B]`. If `A` is
-    /// removed before page 2, the index becomes `[B, C]` and offset `2` returns `[]`, silently
-    /// dropping `C`. Retrying the whole scan after the mutation yields `[B, C]`.
     pub fn get_callback(env: Env, nonce: u64) -> Option<CallbackContext> {
         crate::callback::get_callback(&env, nonce)
     }
@@ -10779,12 +9912,13 @@ impl StarfundEscrow {
     /// Diagnostic classification of an investor's claim marker
     /// (`DataKey::InvestorClaimed`) for operator runbooks.
     ///
-    /// A fresh investor without a claim marker is reported as
-    /// [`InvestorKeyState::AbsentOptional`] — never as proven expired. When the
-    /// key is absent but archival state cannot be confirmed from ledger evidence
-    /// the result is [`InvestorKeyState::UnknownArchival`]. Only when the caller
-    /// supplies ledger evidence (`archival_confirmed = true`) is the key reported
-    /// as [`InvestorKeyState::ConfirmedExpired`].
+    /// When the claim marker exists in persistent storage, the function returns
+    /// [`InvestorKeyState::Present`]. When the key is absent and archival state
+    /// cannot be confirmed from ledger evidence (`archival_confirmed = false`),
+    /// the result is [`InvestorKeyState::UnknownArchival`] — never proven
+    /// expired. Only when the key is absent and the caller supplies ledger
+    /// evidence (`archival_confirmed = true`) is the key reported as
+    /// [`InvestorKeyState::ConfirmedExpired`].
     ///
     /// This is a pure read: no authorization, no storage writes.
     pub fn classify_investor_claim_key(
@@ -10794,8 +9928,7 @@ impl StarfundEscrow {
     ) -> InvestorKeyState {
         let key = DataKey::InvestorClaimed(investor);
         if env.storage().persistent().has(&key) {
-            // Present: the key exists, so it is neither absent nor expired.
-            return InvestorKeyState::AbsentOptional;
+            return InvestorKeyState::Present;
         }
         if archival_confirmed {
             InvestorKeyState::ConfirmedExpired
@@ -10806,40 +9939,21 @@ impl StarfundEscrow {
 
     /// Read-only view returning the current callback invocation nonce counter.
     /// Returns `0` if no callbacks have been registered.
-    ///
-    /// See [`StarfundEscrow::get_callback`] for the paginated-read consistency contract that
-    /// applies to all offset-based getters.
     pub fn get_callback_nonce(env: Env) -> u64 {
-        crate::callback::get_callback_nonce(&env)
-    }
-
-    /// Read-only view of the active payer recovery proposal.
-    ///
-    /// Returns `None` when no proposal is pending. When a proposal exists, the returned
-    /// [`PayerRecoveryProposalView`] mirrors [`DataKey::PendingPayer`] and
-    /// [`DataKey::PendingPayerExpiry`]. The view clears (returns `None`) once the proposal is
-    /// accepted via [`StarfundEscrow::accept_payer_recovery`], cancelled via
-    /// [`StarfundEscrow::cancel_pending_payer`], or replaced by a new proposal.
-    pub fn get_pending_payer_recovery(env: Env) -> Option<PayerRecoveryProposalView> {
-        let pending: Option<Address> = env.storage().instance().get(&DataKey::PendingPayer);
-        let pending = pending?;
-        let expiry: Option<u64> = env
-            .storage()
+        env.storage()
             .instance()
-            .get(&DataKey::PendingPayerExpiry);
-        Some(PayerRecoveryProposalView {
-            pending_payer: pending,
-            expiry,
-        })
+            .get(&DataKey::CallbackNonce)
+            .unwrap_or(0)
     }
 
     /// Read-only view returning whether the callback for `nonce` has been consumed.
     /// Returns `false` if the callback is unconsumed or does not exist.
-    ///
-    /// See [`StarfundEscrow::get_callback`] for the paginated-read consistency contract that
-    /// applies to all offset-based getters.
     pub fn is_callback_consumed(env: Env, nonce: u64) -> bool {
-        crate::callback::is_callback_consumed(&env, nonce)
+        let context: Option<CallbackContext> = env
+            .storage()
+            .instance()
+            .get(&DataKey::CallbackContext(nonce));
+        context.map(|c| c.consumed).unwrap_or(false)
     }
 }
 
@@ -10859,9 +9973,10 @@ pub const MAX_CALLBACK_PAGE_LIMIT: u32 = 50;
 
 /// Classification of an investor storage key for operator diagnostics.
 ///
-/// Distinguishes a key that was **never created** (optional key absence) from a
-/// key whose archival state cannot be confirmed from ledger evidence, and from a
-/// key that is **proven** expired by ledger evidence.
+/// Distinguishes a key that is **present** in persistent storage, a key that was
+/// **never created** (optional key absence), a key whose archival state cannot be
+/// confirmed from ledger evidence, and a key that is **proven** expired by ledger
+/// evidence.
 #[contracttype]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvestorKeyState {
@@ -10873,6 +9988,8 @@ pub enum InvestorKeyState {
     UnknownArchival,
     /// The key is absent **and** ledger evidence confirms archival/expiry.
     ConfirmedExpired,
+    /// The key exists in persistent storage.
+    Present,
 }
 
 /// Read-only view of the active payer recovery proposal returned by
@@ -10892,21 +10009,13 @@ pub struct PayerRecoveryProposalView {
 /// Derive rationale:
 /// - `Debug`: improves failure diagnostics in tests.
 /// - `PartialEq`: allows exact assertions in tests.
-/// Emitted by [`StarfundEscrow::recover_admin`] to describe the cleanup authority.
-///
-/// `permissionless == true` means an expired pending-admin proposal was garbage-collected
-/// without consuming the administrative nonce (issue #431); this is not an authenticated
-/// admin action.
-#[contractevent]
+#[contracttype]
 #[derive(Clone, Debug, PartialEq)]
-pub struct AdminProposalCleanedUp {
-    #[topic]
-    pub name: Symbol,
-    pub invoice_id: Symbol,
-    pub cleaned_pending: Address,
-    pub permissionless: bool,
-}
-
+pub struct ReconciliationView {
+    /// Live SEP-41 funding-token balance held by the contract address.
+    pub token_balance: i128,
+    /// Principal still owed to investors:
+    /// `max(funded_amount - distributed_prin
 /// Read-only reconciliation snapshot returned by
 /// [`StarfundEscrow::get_reconciliation`].
 ///
@@ -10929,7 +10038,7 @@ pub struct ReconciliationView {
 }
 
 /// Provenance of the cumulative total returned by
-/// [`StarfundEscrow::get_total_deposited_with_provenance`].
+/// [`StarfundEscrow::get_deposit_total_view`].
 #[contracttype]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DepositTotalProvenance {
@@ -10942,7 +10051,7 @@ pub enum DepositTotalProvenance {
     Unknown = 2,
 }
 
-/// Read-only view returned by [`StarfundEscrow::get_total_deposited_with_provenance`].
+/// Read-only view returned by [`StarfundEscrow::get_deposit_total_view`].
 ///
 /// Carries the same numeric `total` as [`StarfundEscrow::get_total_deposited`] plus
 /// the [`DepositTotalProvenance`] that explains how it was derived.
@@ -10953,6 +10062,27 @@ pub struct DepositTotalView {
     pub total: i128,
     /// How `total` was derived.
     pub provenance: DepositTotalProvenance,
+}
+
+/// Read-only view returned by [`StarfundEscrow::get_investor_state`].
+///
+/// Bundles the per-investor amounts and flags that otherwise require separate calls,
+/// so off-chain callers get a consistent snapshot in one round trip.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct InvestorStateView {
+    /// Current principal contribution (see [`StarfundEscrow::get_contribution`]).
+    pub contribution: i128,
+    /// Effective yield in bps (see [`StarfundEscrow::get_investor_yield_bps`]).
+    pub yield_bps: i64,
+    /// Earliest claim timestamp; `0` if not gated (see [`StarfundEscrow::get_investor_claim_not_before`]).
+    pub claim_not_before: u64,
+    /// Original lock duration in seconds; `0` if none (see [`StarfundEscrow::get_investor_commitment_lock_secs`]).
+    pub commitment_lock_secs: u64,
+    /// Whether the investor's payout has been claimed.
+    pub claimed: bool,
+    /// Whether the investor's principal has been refunded in a cancelled escrow.
+    pub refunded: bool,
 }
 
 /// Read-only page returned by [`StarfundEscrow::get_funding_records_page`].
@@ -10971,6 +10101,22 @@ pub struct FundingRecordsPage {
     pub done: bool,
 }
 
+/// Read-only page returned by [`StarfundEscrow::get_allowlisted_investors_page`].
+///
+/// `next_offset` is the allowlist-index slot to resume from and `done` indicates
+/// whether the end of the allowlist index has been reached. Filtering may leave
+/// `investors` short of the requested limit while `done` is still `false`.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq)]
+pub struct AllowlistedInvestorsPage {
+    /// Live allowlisted addresses found in this scan window.
+    pub investors: Vec<Address>,
+    /// Allowlist-index slot to pass as `start` on the next call.
+    pub next_offset: u32,
+    /// `true` when the end of the allowlist index has been reached.
+    pub done: bool,
+}
+
 // Test module tree: submodules are reconciled with the current lib API and
 // must stay green under `cargo test`.
 
@@ -10978,24 +10124,12 @@ pub struct FundingRecordsPage {
 mod tests;
 
 #[cfg(test)]
-mod init_reentry_guard_tests {
+mod config_consistency_tests {
     use super::*;
-    use soroban_sdk::testutils::Address as _;
 
-    fn sample_escrow(env: &Env) -> InvoiceEscrow {
-        InvoiceEscrow {
-            invoice_id: symbol_short!("inv"),
-            admin: Address::generate(env),
-            sme_address: Address::generate(env),
-            payer: Address::generate(env),
-            amount: 1_000,
-            funding_target: 1_000,
-            funded_amount: 0,
-            yield_bps: 0,
-            maturity: 0,
-            status: 0,
-            dispute_active: false,
-        }
+    fn with_contract<R>(env: &Env, f: impl FnOnce() -> R) -> R {
+        let contract_id = env.register(StarfundEscrow, ());
+        env.as_contract(&contract_id, f)
     }
 
     #[test]
@@ -11031,6 +10165,28 @@ mod init_reentry_guard_tests {
             assert!(result.is_err());
         });
     }
+}
+
+#[cfg(test)]
+mod init_reentry_guard_tests {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+
+    fn sample_escrow(env: &Env) -> InvoiceEscrow {
+        InvoiceEscrow {
+            invoice_id: symbol_short!("inv"),
+            admin: Address::generate(env),
+            sme_address: Address::generate(env),
+            payer: Address::generate(env),
+            amount: 1_000,
+            funding_target: 1_000,
+            funded_amount: 0,
+            settle_pool: 0,
+            yield_bps: 0,
+            maturity: 0,
+            status: 0,
+        }
+    }
 
     fn with_contract<R>(env: &Env, f: impl FnOnce() -> R) -> R {
         let contract_id = env.register(StarfundEscrow, ());
@@ -11040,7 +10196,6 @@ mod init_reentry_guard_tests {
     #[test]
     fn first_initialization_is_allowed() {
         let env = Env::default();
-        env.mock_all_auths();
         with_contract(&env, || ensure_not_initialized(&env));
     }
 
@@ -11107,27 +10262,38 @@ mod init_reentry_guard_tests {
 }
 
 #[cfg(test)]
-mod callback_diagnostics_tests {
-    use super::*;
-    use soroban_sdk::testutils::Address as _;
+mod test_allowlist_tests;
 
-    fn with_contract<R>(env: &Env, f: impl FnOnce(&Address) -> R) -> R {
-        let contract_id = env.register(StarfundEscrow, ());
-        env.as_contract(&contract_id, || f(&contract_id))
-    }
+#[cfg(test)]
+mod callback_binding_tests;
 
-    fn seed_context(env: &Env, nonce: u64, consumed: bool) {
-        let context = CallbackContext {
-            origin: Address::generate(env),
-            nonce,
-            phase: 0,
-            created_at: 0,
-            consumed,
-        };
-        env.storage()
-            .instance()
-            .set(&DataKey::CallbackContext(nonce), &context);
+#[cfg(test)]
+mod release_budget_tests;
+
+/// Default starting balance assigned to any address that has never been seen by the
+/// [`DefaultMockToken`] contract.
+///
+/// The value (100 trillion stroops, i.e. 10 000 000 XLM at 7 decimal places) is large
+/// enough that ordinary test escrow amounts never accidentally overdraw an account,
+/// while still being representable in a signed 64-bit integer.  Defined once here so
+/// that `balance` and `transfer` stay in sync and a single edit suffices to change the
+/// test-harness funding level.  Large-principal tests that fund above this ceiling must
+/// provision balances via a real Stellar asset token (see `install_stellar_asset_token`).
+
+
+#[cfg(any(test, feature = "testutils"))]
+fn register_mock_token_if_needed(env: &Env, token_addr: &Address) {
+    use std::panic::AssertUnwindSafe;
+    let env_clone = env.clone();
+    let token_clone = token_addr.clone();
+    let result = std::panic::catch_unwind(AssertUnwindSafe(move || {
+        let client = TokenClient::new(&env_clone, &token_clone);
+        let _ = client.balance(&token_clone);
+    }));
+    if result.is_err() {
+        env.register_at(token_addr, DefaultMockToken, ());
     }
+}
 
     #[test]
     fn fresh_investor_is_not_proven_expired() {
@@ -11140,6 +10306,8 @@ mod callback_diagnostics_tests {
                 false,
             );
             assert_eq!(state, InvestorKeyState::UnknownArchival);
+            assert_ne!(state, InvestorKeyState::ConfirmedExpired);
+            assert_ne!(state, InvestorKeyState::Present);
         });
     }
 
@@ -11151,12 +10319,19 @@ mod callback_diagnostics_tests {
             env.storage()
                 .persistent()
                 .set(&DataKey::InvestorClaimed(investor.clone()), &true);
-            let state = StarfundEscrow::classify_investor_claim_key(
+            let state_unconfirmed = StarfundEscrow::classify_investor_claim_key(
                 env.clone(),
-                investor,
+                investor.clone(),
                 false,
             );
-            assert_eq!(state, InvestorKeyState::AbsentOptional);
+            assert_eq!(state_unconfirmed, InvestorKeyState::Present);
+
+            let state_confirmed = StarfundEscrow::classify_investor_claim_key(
+                env.clone(),
+                investor,
+                true,
+            );
+            assert_eq!(state_confirmed, InvestorKeyState::Present);
         });
     }
 
@@ -11165,12 +10340,19 @@ mod callback_diagnostics_tests {
         let env = Env::default();
         with_contract(&env, |_| {
             let investor = Address::generate(&env);
-            let state = StarfundEscrow::classify_investor_claim_key(
+            let without_evidence = StarfundEscrow::classify_investor_claim_key(
+                env.clone(),
+                investor.clone(),
+                false,
+            );
+            assert_eq!(without_evidence, InvestorKeyState::UnknownArchival);
+
+            let with_evidence = StarfundEscrow::classify_investor_claim_key(
                 env.clone(),
                 investor,
                 true,
             );
-            assert_eq!(state, InvestorKeyState::ConfirmedExpired);
+            assert_eq!(with_evidence, InvestorKeyState::ConfirmedExpired);
         });
     }
 
@@ -11338,3 +10520,126 @@ mod callback_diagnostics_tests {
 // registration scaffolding) now live in `escrow/src/fixtures.rs` behind an explicit
 // `cfg(any(test, feature = "testutils"))` boundary so production WASM excludes them.
 // See issue #387.
+
+#[cfg(test)]
+mod escrow_error_uniqueness_tests {
+    use super::EscrowError;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn escrow_error_reconciled_discriminants_are_unique() {
+        let variants = [
+            EscrowError::MaxUniqueInvestorsExceedsSupported,
+            EscrowError::PerInvestorCapExceedsFundingTarget,
+            EscrowError::PerInvestorCapBelowMinContributionFloor,
+            EscrowError::HorizonNotRaised,
+            EscrowError::ResidualContributionBelowFloor,
+            EscrowError::RoleAddressesMustBeDistinct,
+            EscrowError::FundingTokenDecimalsOutOfRange,
+            EscrowError::MaxPerInvestorExceedsAmount,
+            EscrowError::MinContributionExceedsMaxPerInvestor,
+            EscrowError::DisputeNotOpen,
+            EscrowError::AdminEqualsSme,
+            EscrowError::AdminEqualsTreasury,
+            EscrowError::AdminProposalValidityTooLong,
+            EscrowError::AdminProposalValidityTooShort,
+            EscrowError::AlreadyInitialized,
+            EscrowError::CallbackAlreadyConsumed,
+            EscrowError::CallbackAlreadyRegistered,
+            EscrowError::CallbackCancelled,
+            EscrowError::CallbackInvalidOrigin,
+            EscrowError::CallbackOnTerminalEscrow,
+            EscrowError::DisputeBlocksRelease,
+            EscrowError::DisputeEscrowTerminated,
+            EscrowError::DisputeResolutionRejected,
+            EscrowError::FeeOverflow,
+            EscrowError::FundingDeadlineNotExtended,
+            EscrowError::FundingTokenDecimalsMismatch,
+            EscrowError::HorizonNotLowered,
+            EscrowError::InvalidFee,
+            EscrowError::InvalidFeeRate,
+            EscrowError::InvalidWasmHash,
+            EscrowError::LegalHoldBlocksAttestations,
+            EscrowError::LegalHoldBlocksMigrate,
+            EscrowError::LegalHoldBlocksPartialSettle,
+            EscrowError::LegalHoldBlocksRelease,
+            EscrowError::LegalHoldBlocksUpgrade,
+            EscrowError::LegalHoldStateUnchanged,
+            EscrowError::NewPayerSameAsCurrent,
+            EscrowError::NotAuthorized,
+            EscrowError::Overflow,
+            EscrowError::PartialSettleNotOpen,
+            EscrowError::PartialSettleUnauthorizedCaller,
+            EscrowError::PauseBlocksMigrate,
+            EscrowError::PauseBlocksUpgrade,
+            EscrowError::PausedBlocksAttestations,
+            EscrowError::PausedBlocksCancelFunding,
+            EscrowError::PausedBlocksRelease,
+            EscrowError::PauseScopeMismatch,
+            EscrowError::ProposedAdminIsContractAddress,
+            EscrowError::ProtocolFeeUpdateNotOpen,
+            EscrowError::RecoverAdminReasonTooLong,
+            EscrowError::ReleaseAmountNotPositive,
+            EscrowError::ReleaseExceedsRemaining,
+            EscrowError::ReleaseNotFunded,
+            EscrowError::SmeEqualsTreasury,
+            EscrowError::TooManyPendingCallbacks,
+            EscrowError::Unauthorized,
+            EscrowError::UnfundAmountNotPositive,
+            EscrowError::YieldBpsUpdateFunded,
+        ];
+        let mut seen = BTreeSet::new();
+        for variant in variants {
+            let code = variant as u32;
+            assert!(
+                seen.insert(code),
+                "duplicate EscrowError discriminant {code} for {variant:?}"
+            );
+        }
+    }
+}
+
+mod deposit_total_view_tests {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+
+    fn with_contract<R>(env: &Env, f: impl FnOnce(&Address) -> R) -> R {
+        let contract_id = env.register(StarfundEscrow, ());
+        env.as_contract(&contract_id, || f(&contract_id))
+    }
+
+    #[test]
+    fn get_deposit_total_view_returns_all_provenance_variants() {
+        let env = Env::default();
+        with_contract(&env, |_| {
+            let recorded = Address::generate(&env);
+            let fallback = Address::generate(&env);
+            let unknown = Address::generate(&env);
+
+            env.storage()
+                .persistent()
+                .set(&keys::investor_total_deposited(recorded.clone()), &2_500i128);
+            env.storage()
+                .persistent()
+                .set(&keys::investor_contribution(recorded.clone()), &1_000i128);
+
+            env.storage()
+                .persistent()
+                .set(&keys::investor_contribution(fallback.clone()), &1_000i128);
+
+            let recorded_view = StarfundEscrow::get_deposit_total_view(env.clone(), recorded);
+            assert_eq!(recorded_view.total, 2_500i128);
+            assert_eq!(recorded_view.provenance, DepositTotalProvenance::Recorded);
+
+            let fallback_view = StarfundEscrow::get_deposit_total_view(env.clone(), fallback);
+            assert_eq!(fallback_view.total, 1_000i128);
+            assert_eq!(fallback_view.provenance, DepositTotalProvenance::Fallback);
+
+            let unknown_view = StarfundEscrow::get_deposit_total_view(env.clone(), unknown);
+            assert_eq!(unknown_view.total, 0i128);
+            assert_eq!(unknown_view.provenance, DepositTotalProvenance::Unknown);
+        });
+    }
+}
+    }
+}

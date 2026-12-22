@@ -50,7 +50,7 @@ fn harness(env: &Env) -> Harness<'_> {
         &None::<i64>,
         &None::<u32>,
     );
-    client.set_allowlist_limit(&LIMIT);
+    client.set_allowlist_limit(&LIMIT, &client.get_admin_nonce());
 
     let pool: std::vec::Vec<Address> = (0..POOL).map(|_| Address::generate(env)).collect();
     let mut nonce = 0u32;

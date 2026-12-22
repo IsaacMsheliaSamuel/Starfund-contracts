@@ -6699,7 +6699,7 @@ fn test_extend_funding_deadline_success_and_event() {
 
     init_with_funding_deadline(&env, &client, &admin, &sme, initial, 0);
 
-    let new_deadline = client.extend_funding_deadline(&extended);
+    let new_deadline = client.extend_funding_deadline(&extended, &client.get_admin_nonce());
 
     assert_eq!(new_deadline, extended);
 
@@ -6738,12 +6738,12 @@ fn test_extend_funding_deadline_rejects_equal_or_earlier() {
     init_with_funding_deadline(&env, &client, &admin, &sme, initial, 0);
 
     assert_contract_error(
-        client.try_extend_funding_deadline(&initial),
+        client.try_extend_funding_deadline(&initial, &client.get_admin_nonce()),
         EscrowError::FundingDeadlineNotExtended,
     );
 
     assert_contract_error(
-        client.try_extend_funding_deadline(&(initial - 1)),
+        client.try_extend_funding_deadline(&(initial - 1), &client.get_admin_nonce()),
         EscrowError::FundingDeadlineNotExtended,
     );
 }
@@ -6766,7 +6766,7 @@ fn test_extend_funding_deadline_rejects_past_maturity() {
     init_with_funding_deadline(&env, &client, &admin, &sme, initial, maturity);
 
     assert_contract_error(
-        client.try_extend_funding_deadline(&maturity),
+        client.try_extend_funding_deadline(&maturity, &client.get_admin_nonce()),
         EscrowError::FundingDeadlineAtOrAfterMaturity,
     );
 }
@@ -6787,7 +6787,7 @@ fn test_extend_funding_deadline_rejects_non_open_status() {
     client.cancel_funding(&0u32);
 
     assert_contract_error(
-        client.try_extend_funding_deadline(&(initial + 50)),
+        client.try_extend_funding_deadline(&(initial + 50), &client.get_admin_nonce()),
         EscrowError::FundingDeadlineUpdateNotOpen,
     );
 }
@@ -6811,7 +6811,7 @@ fn test_extend_funding_deadline_rejects_settled_status() {
     assert_eq!(client.get_escrow().status, 2);
 
     assert_contract_error(
-        client.try_extend_funding_deadline(&(initial + 50)),
+        client.try_extend_funding_deadline(&(initial + 50), &client.get_admin_nonce()),
         EscrowError::FundingDeadlineUpdateNotOpen,
     );
     assert_eq!(client.get_funding_deadline(), Some(initial));
@@ -6834,7 +6834,7 @@ fn test_extend_funding_deadline_rejects_withdrawn_status() {
     assert_eq!(client.get_escrow().status, 3);
 
     assert_contract_error(
-        client.try_extend_funding_deadline(&(initial + 50)),
+        client.try_extend_funding_deadline(&(initial + 50), &client.get_admin_nonce()),
         EscrowError::FundingDeadlineUpdateNotOpen,
     );
     assert_eq!(client.get_funding_deadline(), Some(initial));
@@ -8370,4 +8370,280 @@ fn unfund_partial_no_floor_succeeds() {
     assert_eq!(client.get_escrow().funded_amount, 1_000i128);
     assert_eq!(client.get_unique_funder_count(), 1);
     assert_eq!(client.get_investors(&0, &10).len(), 1);
+}
+
+// ── #443: differential parity between unfund_batch and sequential unfund ─────
+
+struct UnfundDifferentialFixture<'a> {
+    contract_id: Address,
+    client: StarfundEscrowClient<'a>,
+    token: StellarTestToken<'a>,
+    investors: Vec<Address>,
+}
+
+fn build_unfund_differential_fixture<'a>(
+    env: &'a Env,
+    invoice_code: &str,
+    deposits: &[(i128, u64)],
+) -> UnfundDifferentialFixture<'a> {
+    let mut ledger_info = env.ledger().get();
+    ledger_info.timestamp = 1_000;
+    ledger_info.sequence_number = 100;
+    env.ledger().set(ledger_info);
+    env.mock_all_auths();
+
+    let (contract_id, client) = deploy_with_id(env);
+    let token = install_stellar_asset_token(env);
+    let admin = Address::generate(env);
+    let sme = Address::generate(env);
+    let treasury = Address::generate(env);
+
+    let tiers = SorobanVec::from_array(
+        env,
+        [
+            YieldTier {
+                min_lock_secs: 600,
+                yield_bps: 900,
+            },
+            YieldTier {
+                min_lock_secs: 1_800,
+                yield_bps: 1_200,
+            },
+        ],
+    );
+
+    client.init(
+        &admin,
+        &String::from_str(env, invoice_code),
+        &sme,
+        &TARGET,
+        &800i64,
+        &0u64,
+        &token.id,
+        &None,
+        &treasury,
+        &Some(tiers),
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None,
+        &None::<i64>,
+        &None::<u32>,
+    );
+
+    let mut investors = Vec::with_capacity(deposits.len());
+    for &(amount, lock_secs) in deposits {
+        let investor = Address::generate(env);
+        token.stellar.mint(&investor, &amount);
+        client.fund_with_commitment(&investor, &amount, &lock_secs);
+        investors.push(investor);
+    }
+
+    UnfundDifferentialFixture {
+        contract_id,
+        client,
+        token,
+        investors,
+    }
+}
+
+/// Differential test comparing `unfund_batch` against equivalent ordered single `unfund`
+/// calls across mixed full exits, partial exits, and untouched investors.
+#[test]
+fn unfund_batch_matches_single_calls_for_mixed_partial_and_full_exits() {
+    let deposits = [
+        (10_000i128, 1_800u64),
+        (25_000i128, 600u64),
+        (15_000i128, 1_800u64),
+        (20_000i128, 0u64),
+    ];
+    // (investor_slot, withdrawal_amount): full exit (0), partial exit (1), full exit (2); slot 3 untouched.
+    let plan: [(usize, i128); 3] = [(0, 10_000), (1, 10_000), (2, 15_000)];
+
+    let env_single = Env::default();
+    let fx_single = build_unfund_differential_fixture(&env_single, "UFDIFF", &deposits);
+    let _ = env_single.events().all();
+
+    let mut single_expected_events = Vec::new();
+    let mut running_funded: i128 = deposits.iter().map(|(a, _)| *a).sum();
+    let mut single_escrow = fx_single.client.get_escrow();
+    for &(slot, amount) in &plan {
+        let inv = &fx_single.investors[slot];
+        let remaining = fx_single.client.get_contribution(inv) - amount;
+        running_funded -= amount;
+        single_escrow = fx_single.client.unfund(inv, &amount);
+        single_expected_events.push(EscrowUnfunded {
+            name: symbol_short!("unfund"),
+            investor: inv.clone(),
+            invoice_id: soroban_sdk::Symbol::new(&env_single, "UFDIFF"),
+            amount,
+            remaining_contribution: remaining,
+            new_funded_amount: running_funded,
+            timestamp: env_single.ledger().timestamp(),
+        });
+    }
+    let single_emitted = env_single.events().all();
+
+    let env_batch = Env::default();
+    let fx_batch = build_unfund_differential_fixture(&env_batch, "UFDIFF", &deposits);
+    let _ = env_batch.events().all();
+
+    let mut batch_entries = SorobanVec::new(&env_batch);
+    let mut batch_expected_events = Vec::new();
+    let mut batch_running_funded: i128 = deposits.iter().map(|(a, _)| *a).sum();
+    for &(slot, amount) in &plan {
+        let inv = &fx_batch.investors[slot];
+        let remaining = fx_batch.client.get_contribution(inv) - amount;
+        batch_running_funded -= amount;
+        batch_entries.push_back((inv.clone(), amount));
+        batch_expected_events.push(EscrowUnfunded {
+            name: symbol_short!("unfund"),
+            investor: inv.clone(),
+            invoice_id: soroban_sdk::Symbol::new(&env_batch, "UFDIFF"),
+            amount,
+            remaining_contribution: remaining,
+            new_funded_amount: batch_running_funded,
+            timestamp: env_batch.ledger().timestamp(),
+        });
+    }
+    let batch_escrow = fx_batch.client.unfund_batch(&batch_entries);
+    let batch_emitted = env_batch.events().all();
+
+    // 1. Aggregate escrow state & investor count parity.
+    assert_eq!(batch_escrow.funded_amount, single_escrow.funded_amount);
+    assert_eq!(batch_escrow.status, single_escrow.status);
+    assert_eq!(
+        fx_batch.client.get_unique_funder_count(),
+        fx_single.client.get_unique_funder_count()
+    );
+    assert_eq!(
+        fx_batch.token.token.balance(&fx_batch.contract_id),
+        fx_single.token.token.balance(&fx_single.contract_id)
+    );
+
+    // 2. Per-investor contributions, total deposited, tier metadata, and token balances agree.
+    for slot in 0..deposits.len() {
+        let inv_s = &fx_single.investors[slot];
+        let inv_b = &fx_batch.investors[slot];
+        assert_eq!(
+            fx_batch.client.get_contribution(inv_b),
+            fx_single.client.get_contribution(inv_s)
+        );
+        assert_eq!(
+            fx_batch.client.get_total_deposited(inv_b),
+            fx_single.client.get_total_deposited(inv_s)
+        );
+        assert_eq!(
+            fx_batch.client.get_investor_yield_bps(inv_b),
+            fx_single.client.get_investor_yield_bps(inv_s)
+        );
+        assert_eq!(
+            fx_batch.client.get_investor_claim_not_before(inv_b),
+            fx_single.client.get_investor_claim_not_before(inv_s)
+        );
+        assert_eq!(
+            fx_batch.token.token.balance(inv_b),
+            fx_single.token.token.balance(inv_s)
+        );
+    }
+
+    // 3. Investor index removal and slot ordering parity (map back to investor slot indices).
+    let single_index_slots: Vec<usize> = fx_single
+        .client
+        .get_investors(&0, &50)
+        .iter()
+        .map(|addr| fx_single.investors.iter().position(|a| *a == addr).unwrap())
+        .collect();
+    let batch_index_slots: Vec<usize> = fx_batch
+        .client
+        .get_investors(&0, &50)
+        .iter()
+        .map(|addr| fx_batch.investors.iter().position(|a| *a == addr).unwrap())
+        .collect();
+    assert_eq!(batch_index_slots, single_index_slots);
+
+    // 4. Unfund event payloads and emission order agree across both executions.
+    let single_unfund_events: Vec<_> = single_emitted
+        .filter_by_contract(&fx_single.contract_id)
+        .events()
+        .iter()
+        .cloned()
+        .collect();
+    let batch_unfund_events: Vec<_> = batch_emitted
+        .filter_by_contract(&fx_batch.contract_id)
+        .events()
+        .iter()
+        .cloned()
+        .collect();
+    assert_eq!(single_unfund_events.len(), plan.len());
+    assert_eq!(batch_unfund_events.len(), plan.len());
+    for i in 0..plan.len() {
+        assert_eq!(
+            single_unfund_events[i],
+            single_expected_events[i].to_xdr(&env_single, &fx_single.contract_id)
+        );
+        assert_eq!(
+            batch_unfund_events[i],
+            batch_expected_events[i].to_xdr(&env_batch, &fx_batch.contract_id)
+        );
+    }
+}
+
+/// A failing entry inside `unfund_batch` must roll back earlier entries so the entire
+/// fixture (contributions, funded amount, investor index, tier metadata, and balances)
+/// remains completely unchanged.
+#[test]
+fn unfund_batch_failure_leaves_entire_fixture_unchanged() {
+    let deposits = [(12_000i128, 1_800u64), (8_000i128, 600u64)];
+    let env = Env::default();
+    let fx = build_unfund_differential_fixture(&env, "UFBFAIL", &deposits);
+
+    let funded_before = fx.client.get_escrow().funded_amount;
+    let unique_before = fx.client.get_unique_funder_count();
+    let index_before = fx.client.get_investors(&0, &50);
+    let contract_bal_before = fx.token.token.balance(&fx.contract_id);
+    let per_investor_before: Vec<_> = fx
+        .investors
+        .iter()
+        .map(|inv| {
+            (
+                fx.client.get_contribution(inv),
+                fx.client.get_investor_yield_bps(inv),
+                fx.client.get_investor_claim_not_before(inv),
+                fx.token.token.balance(inv),
+            )
+        })
+        .collect();
+
+    // First entry is a valid full exit; second entry exceeds balance and fails.
+    let entries = SorobanVec::from_array(
+        &env,
+        [
+            (fx.investors[0].clone(), 12_000i128),
+            (fx.investors[1].clone(), 8_001i128),
+        ],
+    );
+    assert_contract_error(
+        fx.client.try_unfund_batch(&entries),
+        EscrowError::OverWithdrawal,
+    );
+
+    assert_eq!(fx.client.get_escrow().funded_amount, funded_before);
+    assert_eq!(fx.client.get_unique_funder_count(), unique_before);
+    assert_eq!(fx.client.get_investors(&0, &50), index_before);
+    assert_eq!(fx.token.token.balance(&fx.contract_id), contract_bal_before);
+    for (i, inv) in fx.investors.iter().enumerate() {
+        assert_eq!(
+            (
+                fx.client.get_contribution(inv),
+                fx.client.get_investor_yield_bps(inv),
+                fx.client.get_investor_claim_not_before(inv),
+                fx.token.token.balance(inv),
+            ),
+            per_investor_before[i]
+        );
+    }
 }

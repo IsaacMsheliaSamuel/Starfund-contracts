@@ -1482,7 +1482,7 @@ fn allowlist_limit_set_to_min_succeeds() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&MIN_ALLOWLIST_LIMIT);
+    client.set_allowlist_limit(&MIN_ALLOWLIST_LIMIT, &client.get_admin_nonce());
     assert_eq!(client.get_allowlist_limit(), MIN_ALLOWLIST_LIMIT);
 }
 
@@ -1494,7 +1494,7 @@ fn allowlist_limit_set_to_max_succeeds() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&MAX_ALLOWLIST_LIMIT);
+    client.set_allowlist_limit(&MAX_ALLOWLIST_LIMIT, &client.get_admin_nonce());
     assert_eq!(client.get_allowlist_limit(), MAX_ALLOWLIST_LIMIT);
 }
 
@@ -1506,7 +1506,7 @@ fn allowlist_limit_set_to_midrange_succeeds() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&50u32);
+    client.set_allowlist_limit(&50u32, &client.get_admin_nonce());
     assert_eq!(client.get_allowlist_limit(), 50u32);
 }
 
@@ -1518,13 +1518,13 @@ fn allowlist_limit_can_be_updated_multiple_times() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&100u32);
+    client.set_allowlist_limit(&100u32, &client.get_admin_nonce());
     assert_eq!(client.get_allowlist_limit(), 100u32);
 
-    client.set_allowlist_limit(&5u32);
+    client.set_allowlist_limit(&5u32, &client.get_admin_nonce());
     assert_eq!(client.get_allowlist_limit(), 5u32);
 
-    client.set_allowlist_limit(&MAX_ALLOWLIST_LIMIT);
+    client.set_allowlist_limit(&MAX_ALLOWLIST_LIMIT, &client.get_admin_nonce());
     assert_eq!(client.get_allowlist_limit(), MAX_ALLOWLIST_LIMIT);
 }
 
@@ -1541,7 +1541,7 @@ fn allowlist_limit_zero_rejected_with_typed_error() {
     init(&env, &client);
 
     assert_contract_error_gate(
-        client.try_set_allowlist_limit(&0u32),
+        client.try_set_allowlist_limit(&0u32, &client.get_admin_nonce()),
         EscrowError::AllowlistLimitOutOfRange,
     );
     // Unchanged.
@@ -1568,7 +1568,7 @@ fn test_allowlist_metadata_reflects_initialized_values() {
     init(&env, &client);
 
     assert_contract_error_gate(
-        client.try_set_allowlist_limit(&0u32),
+        client.try_set_allowlist_limit(&0u32, &client.get_admin_nonce()),
         EscrowError::AllowlistLimitOutOfRange,
     );
     // Unchanged.
@@ -1585,7 +1585,7 @@ fn allowlist_limit_above_max_rejected_with_typed_error() {
 
     let too_large = MAX_ALLOWLIST_LIMIT + 1;
     assert_contract_error_gate(
-        client.try_set_allowlist_limit(&too_large),
+        client.try_set_allowlist_limit(&too_large, &client.get_admin_nonce()),
         EscrowError::AllowlistLimitOutOfRange,
     );
     // Unchanged.
@@ -1601,7 +1601,7 @@ fn allowlist_limit_u32_max_rejected_with_typed_error() {
     init(&env, &client);
 
     assert_contract_error_gate(
-        client.try_set_allowlist_limit(&u32::MAX),
+        client.try_set_allowlist_limit(&u32::MAX, &client.get_admin_nonce()),
         EscrowError::AllowlistLimitOutOfRange,
     );
 }
@@ -1620,7 +1620,7 @@ fn allowlist_limit_set_requires_admin_auth() {
 
     // Strip all mocked auths so the call is genuinely unauthorised.
     env.mock_auths(&[]);
-    let result = client.try_set_allowlist_limit(&5u32);
+    let result = client.try_set_allowlist_limit(&5u32, &client.get_admin_nonce());
     assert!(
         result.is_err(),
         "Expected auth failure but set_allowlist_limit succeeded without admin auth"
@@ -1640,7 +1640,7 @@ fn allowlist_capacity_limit_1_blocks_second_investor() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&1u32);
+    client.set_allowlist_limit(&1u32, &client.get_admin_nonce());
 
     let a = Address::generate(&env);
     let b = Address::generate(&env);
@@ -1665,7 +1665,7 @@ fn allowlist_capacity_at_exact_limit_blocks_next_addition() {
     init(&env, &client);
 
     let limit = 3u32;
-    client.set_allowlist_limit(&limit);
+    client.set_allowlist_limit(&limit, &client.get_admin_nonce());
 
     for _ in 0..limit {
         let addr = Address::generate(&env);
@@ -1688,7 +1688,7 @@ fn allowlist_readd_already_allowlisted_is_idempotent_and_does_not_count_twice() 
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&1u32);
+    client.set_allowlist_limit(&1u32, &client.get_admin_nonce());
 
     let a = Address::generate(&env);
     client.set_investor_allowlisted(&a, &true, &0u32);
@@ -1706,7 +1706,7 @@ fn allowlist_removal_frees_slot_for_new_entry() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&1u32);
+    client.set_allowlist_limit(&1u32, &client.get_admin_nonce());
 
     let a = Address::generate(&env);
     let b = Address::generate(&env);
@@ -1742,7 +1742,7 @@ fn allowlist_batch_rejected_when_exceeds_limit() {
     init(&env, &client);
 
     // Limit = 2; pre-fill 1 slot; batch of 2 would take total to 3 → reject.
-    client.set_allowlist_limit(&2u32);
+    client.set_allowlist_limit(&2u32, &client.get_admin_nonce());
 
     let existing = Address::generate(&env);
     client.set_investor_allowlisted(&existing, &true, &0u32);
@@ -1768,7 +1768,7 @@ fn allowlist_batch_exactly_filling_limit_succeeds() {
     init(&env, &client);
 
     let limit = 3u32;
-    client.set_allowlist_limit(&limit);
+    client.set_allowlist_limit(&limit, &client.get_admin_nonce());
 
     let mut batch: SorobanVec<Address> = SorobanVec::new(&env);
     for _ in 0..limit {
@@ -1789,7 +1789,7 @@ fn allowlist_batch_revoke_frees_slots() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&2u32);
+    client.set_allowlist_limit(&2u32, &client.get_admin_nonce());
 
     let a = Address::generate(&env);
     let b = Address::generate(&env);
@@ -1830,7 +1830,7 @@ fn allowlist_lowering_limit_does_not_evict_but_blocks_new_additions() {
     let client = deploy(&env);
     init(&env, &client);
 
-    client.set_allowlist_limit(&3u32);
+    client.set_allowlist_limit(&3u32, &client.get_admin_nonce());
 
     let a = Address::generate(&env);
     let b = Address::generate(&env);
@@ -1842,7 +1842,7 @@ fn allowlist_lowering_limit_does_not_evict_but_blocks_new_additions() {
     client.set_investor_allowlisted(&c, &true, &0u32);
 
     // Lower the limit to 1.
-    client.set_allowlist_limit(&1u32);
+    client.set_allowlist_limit(&1u32, &client.get_admin_nonce());
 
     // Existing entries are untouched.
     assert!(client.is_investor_allowlisted(&a));

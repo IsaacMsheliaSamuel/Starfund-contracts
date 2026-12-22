@@ -19,33 +19,50 @@ function getMarkdownFiles(dir, fileList = []) {
   return fileList;
 }
 
-const docsDir = path.resolve(__dirname, '..', 'docs');
-const files = getMarkdownFiles(docsDir);
-let hasBrokenLinks = false;
+function checkMarkdownLinks(docsDir) {
+  const files = getMarkdownFiles(docsDir);
+  const brokenLinks = [];
 
-console.log(`Checking Markdown links across ${files.length} documents...`);
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8');
+    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
+    let match;
+    while ((match = linkRegex.exec(content)) !== null) {
+      const target = match[2];
+      if (target.startsWith('http://') || target.startsWith('https://') || target.startsWith('#')) {
+        continue;
+      }
+      const cleanTarget = target.split('#')[0];
+      if (!cleanTarget) continue;
+      const resolvedPath = path.resolve(path.dirname(file), cleanTarget);
+      if (!fs.existsSync(resolvedPath)) {
+        brokenLinks.push({ file, target });
+      }
+    }
+  }
 
-for (const file of files) {
-  const content = fs.readFileSync(file, 'utf8');
-  const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
-  let match;
-  while ((match = linkRegex.exec(content)) !== null) {
-    const target = match[2];
-    if (target.startsWith('http://') || target.startsWith('https://') || target.startsWith('#')) {
-      continue;
-    }
-    const cleanTarget = target.split('#')[0];
-    if (!cleanTarget) continue;
-    const resolvedPath = path.resolve(path.dirname(file), cleanTarget);
-    if (!fs.existsSync(resolvedPath)) {
-      console.warn(`[BROKEN LINK] in ${path.relative(process.cwd(), file)}: target not found -> ${target}`);
-      hasBrokenLinks = true;
-    }
+  return { files, brokenLinks };
+}
+
+function main() {
+  const docsDir = path.resolve(__dirname, '..', 'docs');
+  const { files, brokenLinks } = checkMarkdownLinks(docsDir);
+
+  console.log(`Checking Markdown links across ${files.length} documents...`);
+
+  for (const { file, target } of brokenLinks) {
+    console.warn(`[BROKEN LINK] in ${path.relative(process.cwd(), file)}: target not found -> ${target}`);
+  }
+
+  if (brokenLinks.length > 0) {
+    console.warn('Completed with link warnings.');
+  } else {
+    console.log('All local markdown links verified successfully!');
   }
 }
 
-if (hasBrokenLinks) {
-  console.warn('Completed with link warnings.');
-} else {
-  console.log('All local markdown links verified successfully!');
+if (require.main === module) {
+  main();
 }
+
+module.exports = { getMarkdownFiles, checkMarkdownLinks };
